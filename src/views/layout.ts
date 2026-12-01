@@ -42,9 +42,10 @@ export function layout(options: LayoutOptions, body: Content) {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${options.title}</title>
-    <link rel="stylesheet" href="/public/vendor/ui-sdk.css" />
+    <link rel="stylesheet" href="/public/client_modules/@ui-sdk/core/dist/web.css" />
     <link rel="stylesheet" href="/public/app.css" />
     <link rel="stylesheet" href="/styles.css?v=${stylesheet().version}" />
+    <script src="/public/importmap.js"></script>
     <script type="module" src="/public/vendor/datastar-rocket.js"></script>
     <script type="module" src="/public/components.js"></script>
     <script type="module" src="/public/app.js"></script>

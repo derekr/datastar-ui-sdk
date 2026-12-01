@@ -1,4 +1,4 @@
-import { toast } from "/public/vendor/ui-sdk-core.js"
+import { toast } from "@ui-sdk/core/toast"
 
 // Native controls stand in for ui-sdk ones until the component upgrades, then step aside
 // (disabled, so they no longer submit with the form).

@@ -5,22 +5,23 @@
     "dev": "tsx watch --include 'src/**/*.css' --import ./src/css-modules/register.ts src/server.ts",
     "start": "tsx --import ./src/css-modules/register.ts src/server.ts",
     "typecheck": "tsc --noEmit --runExternalCode",
-    "vendor": "cp node_modules/@ui-sdk/core/dist/web.css public/vendor/ui-sdk.css && node scripts/vendor-ui-core.mjs",
-    "test": "playwright test"
+    "test": "playwright test",
+    "dependencies": "nudeps",
+    "prepare": "nudeps"
   },
   "type": "module",
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@starfederation/datastar-sdk": "^1.0.0",
+    "@ui-sdk/core": "0.1.0-beta.23",
     "hono": "^4.13.23",
     "lightningcss": "^1.33.0"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
     "@types/node": "^26.6.11",
-    "@ui-sdk/core": "0.1.0-beta.23",
     "@ui-sdk/web": "0.1.0-beta.23",
-    "esbuild": "0.28.2",
+    "nudeps": "^0.4.4",
     "tsx": "^4.23.15",
     "typed-css-modules-mapper": "0.1.0",
     "typescript": "7.1.0-dev.20261130.1"

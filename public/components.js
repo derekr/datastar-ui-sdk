@@ -1,44 +1,40 @@
 import { rocketPrimitive } from "/public/rocket-ui.js"
-import {
-  accordion,
-  alertDialog,
-  avatar,
-  checkbox,
-  collapsible,
-  colorPicker,
-  combobox,
-  command,
-  datePicker,
-  dialog,
-  cropImage,
-  drawer,
-  fileInput,
-  hoverCard,
-  imageCropper,
-  menu,
-  meter,
-  monthGrid,
-  numberInput,
-  otpInput,
-  pagination,
-  partState,
-  passwordInput,
-  popover,
-  progress,
-  radioGroup,
-  segmentedControl,
-  select,
-  slider,
-  switchPrimitive,
-  tabs,
-  timeInput,
-  toast,
-  toggle,
-  toggleGroup,
-  toolbar,
-  toastRegion,
-  tooltip,
-} from "/public/vendor/ui-sdk-core.js"
+import { accordion } from "@ui-sdk/core/accordion"
+import { alertDialog } from "@ui-sdk/core/alert-dialog"
+import { avatar } from "@ui-sdk/core/avatar"
+import { checkbox } from "@ui-sdk/core/checkbox"
+import { collapsible } from "@ui-sdk/core/collapsible"
+import { colorPicker } from "@ui-sdk/core/color-picker"
+import { combobox } from "@ui-sdk/core/combobox"
+import { command } from "@ui-sdk/core/command"
+import { monthGrid } from "@ui-sdk/core/date"
+import { datePicker } from "@ui-sdk/core/date-picker"
+import { dialog } from "@ui-sdk/core/dialog"
+import { drawer } from "@ui-sdk/core/drawer"
+import { fileInput } from "@ui-sdk/core/file-input"
+import { hoverCard } from "@ui-sdk/core/hover-card"
+import { cropImage } from "@ui-sdk/core/image"
+import { imageCropper } from "@ui-sdk/core/image-cropper"
+import { menu } from "@ui-sdk/core/menu"
+import { meter } from "@ui-sdk/core/meter"
+import { numberInput } from "@ui-sdk/core/number-input"
+import { otpInput } from "@ui-sdk/core/otp-input"
+import { pagination } from "@ui-sdk/core/pagination"
+import { passwordInput } from "@ui-sdk/core/password-input"
+import { popover } from "@ui-sdk/core/popover"
+import { progress } from "@ui-sdk/core/progress"
+import { radioGroup } from "@ui-sdk/core/radio"
+import { partState } from "@ui-sdk/core/renderer"
+import { segmentedControl } from "@ui-sdk/core/segmented-control"
+import { select } from "@ui-sdk/core/select"
+import { slider } from "@ui-sdk/core/slider"
+import { switchPrimitive } from "@ui-sdk/core/switch"
+import { tabs } from "@ui-sdk/core/tabs"
+import { timeInput } from "@ui-sdk/core/time-input"
+import { toast, toastRegion } from "@ui-sdk/core/toast"
+import { toggle, toggleGroup } from "@ui-sdk/core/toggle"
+import { toolbar } from "@ui-sdk/core/toolbar"
+import { tooltip } from "@ui-sdk/core/tooltip"
 
 rocketPrimitive("r-switch", switchPrimitive, { mirror: ["checked"] })
 rocketPrimitive("r-tabs", tabs)

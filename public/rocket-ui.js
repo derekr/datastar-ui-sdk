@@ -14,7 +14,7 @@ import {
   renderVersion,
   schemaOf,
   subscribe,
-} from "/public/vendor/ui-sdk-core.js"
+} from "@ui-sdk/core/renderer"
 
 const kebab = (name) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
 const codecs = { string: "string", number: "number", boolean: "bool" }

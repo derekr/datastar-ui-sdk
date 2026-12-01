@@ -7,14 +7,16 @@
 - [Datastar](https://data-star.dev) v1.0.5 with [Rocket](https://data-star.dev/reference/rocket) (beta.3), loaded as `public/vendor/datastar-rocket.js`. The server streams SSE with `@starfederation/datastar-sdk/web`.
 - [ui-sdk](https://ui-sdk.dev) core primitives, rendered on the server and given behavior by Rocket elements. The page loads no ui-sdk web components.
 
-## Vendored browser code
+## Browser dependencies
 
-Nothing loads from a CDN; everything is served from `public/vendor/`.
+Nothing loads from a CDN; everything is served from `public/`.
 
-- `public/vendor/ui-sdk.css` is `@ui-sdk/core`'s `web.css`, the default look, keyed by `data-slot`. `npm run vendor` copies it.
-- `public/vendor/datastar-rocket.js` (and its `.d.ts`) is `bundles/datastar-rocket.js` from the Datastar v1.0.5 GitHub tag. npm doesn't publish the v1 client.
-- `public/vendor/ui-sdk-core.js` is built from `@ui-sdk/core` by `scripts/vendor-ui-core.mjs` (part of `npm run vendor`). It holds the primitives the Rocket components use, plus the renderer functions the adapter needs. Add a primitive's export there before using it.
-- Keep `@ui-sdk/core` and `@ui-sdk/web` pinned to the same exact version. `@ui-sdk/web` is installed only for its per-component docs in `node_modules/@ui-sdk/web/docs/components/`. After a bump, run `npm run vendor`.
+- [nudeps](https://nudeps.dev) copies the browser's npm dependencies into `public/client_modules/` and writes an import map to `public/importmap.js`, so `public/*.js` imports bare specifiers like `@ui-sdk/core/tabs` with no bundler. `nudeps.js` holds its config. Both outputs are generated and gitignored: don't edit them, and don't run `nudeps` by hand. The `dependencies` and `prepare` hooks in `package.json` run it on every `npm install`/`npm ci`.
+- `layout.ts` loads `/public/importmap.js` as a classic script before any module script. It has to stay first.
+- Server-only packages are excluded with `include: false` in `nudeps.js`. Add new ones there.
+- ui-sdk's stylesheet is `@ui-sdk/core`'s `web.css`, the default look, keyed by `data-slot`, served from the unversioned alias `/public/client_modules/@ui-sdk/core/dist/web.css`.
+- `public/vendor/datastar-rocket.js` (and its `.d.ts`) is `bundles/datastar-rocket.js` from the Datastar v1.0.5 GitHub tag. npm doesn't publish the v1 client, so it's still vendored by hand.
+- `@ui-sdk/core` is a runtime dependency (the server renders with it, and nudeps only copies `dependencies`). Keep it and `@ui-sdk/web` pinned to the same exact version. `@ui-sdk/web` is installed only for its per-component docs in `node_modules/@ui-sdk/web/docs/components/`.
 
 ## ui-sdk on Rocket
 
