@@ -1,0 +1,83 @@
+.card {
+  display: grid;
+  gap: calc(var(--ui-spacing) * 3);
+  padding: calc(var(--ui-spacing) * 5);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+
+.form {
+  display: grid;
+  gap: calc(var(--ui-spacing) * 4);
+}
+
+.form h2,
+.form p {
+  margin: 0;
+}
+
+.form h2 {
+  font-size: 1rem;
+}
+
+.muted {
+  color: var(--ui-muted-foreground);
+}
+
+.dropzone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--ui-spacing) * 2);
+  padding: calc(var(--ui-spacing) * 6);
+  border: 1px dashed var(--ui-input);
+  border-radius: var(--ui-radius);
+  color: var(--ui-muted-foreground);
+}
+
+.cropper {
+  display: grid;
+  gap: calc(var(--ui-spacing) * 3);
+  justify-items: start;
+}
+
+.viewport {
+  inline-size: min(18rem, 100%);
+  aspect-ratio: 1;
+  border-radius: var(--ui-radius);
+  background: var(--ui-muted);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 3);
+}
+
+.actions {
+  display: flex;
+  justify-content: end;
+}
+
+.fallbackLabel {
+  display: block;
+  margin-block-end: calc(var(--ui-spacing) * 1.5);
+  font-weight: 500;
+}
+
+.row input[type="range"] {
+  inline-size: 10rem;
+  accent-color: var(--ui-primary);
+}
+
+.row button {
+  block-size: calc(var(--ui-spacing) * 8);
+  padding-inline: calc(var(--ui-spacing) * 3);
+  border: 1px solid var(--ui-input);
+  border-radius: var(--ui-radius);
+  background: var(--ui-background);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

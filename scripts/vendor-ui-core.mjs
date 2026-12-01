@@ -10,12 +10,17 @@ await build({
       export { avatar } from "@ui-sdk/core/avatar"
       export { checkbox } from "@ui-sdk/core/checkbox"
       export { collapsible } from "@ui-sdk/core/collapsible"
+      export { colorPicker } from "@ui-sdk/core/color-picker"
       export { combobox } from "@ui-sdk/core/combobox"
       export { command } from "@ui-sdk/core/command"
       export { monthGrid } from "@ui-sdk/core/date"
       export { datePicker } from "@ui-sdk/core/date-picker"
       export { dialog } from "@ui-sdk/core/dialog"
       export { drawer } from "@ui-sdk/core/drawer"
+      export { fileInput } from "@ui-sdk/core/file-input"
+      export { hoverCard } from "@ui-sdk/core/hover-card"
+      export { cropImage } from "@ui-sdk/core/image"
+      export { imageCropper } from "@ui-sdk/core/image-cropper"
       export { menu } from "@ui-sdk/core/menu"
       export { meter } from "@ui-sdk/core/meter"
       export { numberInput } from "@ui-sdk/core/number-input"
@@ -30,10 +35,13 @@ await build({
       export { slider } from "@ui-sdk/core/slider"
       export { switchPrimitive } from "@ui-sdk/core/switch"
       export { tabs } from "@ui-sdk/core/tabs"
+      export { timeInput } from "@ui-sdk/core/time-input"
       export { toast, toastRegion } from "@ui-sdk/core/toast"
+      export { toggle, toggleGroup } from "@ui-sdk/core/toggle"
+      export { toolbar } from "@ui-sdk/core/toolbar"
       export { tooltip } from "@ui-sdk/core/tooltip"
       export {
-        applyAttrs, attrs, bind, conditional, connect, present,
+        applyAttrs, attrs, bind, conditional, connect, partState, present,
         releaseAttrs, renderVersion, schemaOf, subscribe,
       } from "@ui-sdk/core/renderer"
     `,

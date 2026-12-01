@@ -226,3 +226,63 @@ test("activity: page links load each page", async ({ page }) => {
   await page.locator("#activity-pages [data-ui-part=previous]").click()
   await expect(page).toHaveURL(/\?tab=activity&page=2$/)
 })
+
+test("preferences: the accent is a native color field", async ({ page }) => {
+  await page.goto("/?tab=preferences")
+  await expect(page.locator("r-color-picker")).toBeHidden()
+  await page.locator("input[type=color][name=accent]").fill("#be123c")
+  await page.locator("form[action='/preferences'] button[type=submit]").click()
+  await expect(page).toHaveURL(/flash=preferences$/)
+  await expect(page.locator("input[type=color][name=accent]")).toHaveValue("#be123c")
+  expect(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue("--ui-primary").trim())).toBe("#be123c")
+})
+
+test("notifications: quiet hours are native time fields", async ({ page }) => {
+  await page.goto("/?tab=notifications")
+  await expect(page.locator("r-time-input").first()).toBeHidden()
+  await page.locator("input[type=time][name=quietStart]").fill("21:15")
+  await page.locator("form[action='/notifications'] button[type=submit]").click()
+  await expect(page).toHaveURL(/flash=notifications$/)
+  await expect(page.locator("input[type=time][name=quietStart]")).toHaveValue("21:15")
+  await expect(page.locator("input[type=time][name=quietEnd]")).toHaveValue("07:00")
+})
+
+test("activity: the filter is a row of links, and pages keep it", async ({ page }) => {
+  await page.goto("/?tab=activity")
+  await expect(page.locator("r-toggle-group")).toBeHidden()
+  await page.locator("nav[data-fallback-for=r-toggle-group] a", { hasText: "Changes" }).click()
+  await expect(page).toHaveURL(/\?tab=activity&filter=changes$/)
+  await expect(page.locator("nav[data-fallback-for=r-toggle-group] a[aria-current=page]")).toHaveText("Changes")
+  await page.locator("#activity-pages a[data-ui-page='2']").click()
+  await expect(page).toHaveURL(/\?tab=activity&filter=changes&page=2$/)
+  await expect(page.locator("#activity-list li span").last()).toHaveText("Account created")
+  await expect(page.locator("#activity-toolbar a[href='/export/download']")).toBeVisible()
+})
+
+test("header: your name is a link to your profile", async ({ page }) => {
+  await page.goto("/?tab=activity")
+  await expect(page.locator("#account-card hover-card-content")).toBeHidden()
+  await page.locator("#account-card a").click()
+  await expect(page).toHaveURL(/\?tab=profile$/)
+})
+
+test("photo: a native file input uploads the photo, and the server checks it", async ({ page }) => {
+  await page.goto("/")
+  await expect(page.locator("#photo-input [data-ui-part=dropzone]")).toBeHidden()
+  await page.locator("#photo-file").setInputFiles("tests/assets/not-an-image.png")
+  await page.locator("#photo-card button[type=submit]").first().click()
+  await expect(page).toHaveURL(/error=bad-photo$/)
+  await expect(page.locator("app-flash")).toHaveText("Choose a PNG, JPEG, WebP or GIF image")
+
+  await page.locator("#photo-file").setInputFiles("tests/assets/photo.png")
+  await page.locator("#photo-card button[type=submit]").first().click()
+  await expect(page).toHaveURL(/flash=photo$/)
+  await expect(page.locator("#profile-avatar img")).toHaveAttribute("src", /^\/photo\/\d+$/)
+  const response = await page.request.get((await page.locator("#profile-avatar img").getAttribute("src"))!)
+  expect(response.headers()["content-type"]).toBe("image/png")
+  expect(response.headers()["x-content-type-options"]).toBe("nosniff")
+
+  await page.locator("form[action='/profile/photo/remove'] button").click()
+  await expect(page).toHaveURL(/flash=photo-removed$/)
+  await expect(page.locator("#profile-avatar img")).toHaveCount(0)
+})

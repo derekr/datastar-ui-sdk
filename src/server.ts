@@ -7,7 +7,15 @@ import {
   demoCode,
   densities,
   exportFile,
+  parseAccent,
+  defaultAccent,
+  isActivityFilter,
+  type ActivityFilter,
+  photoMaxBytes,
+  savePhoto,
+  sniffImage,
   parsePage,
+  parseTime,
   parsePauseUntil,
   storageUsedKb,
   digestFrequencies,
@@ -27,9 +35,11 @@ import {
   validateProfile,
   type NotificationKey,
 } from "./state.ts"
-import { commandList, commands, searchCommands, searchPage } from "./views/chrome.ts"
+import { html } from "hono/html"
+import { accountCardBody, commandList, commands, searchCommands, searchPage } from "./views/chrome.ts"
 import { flash, layout } from "./views/layout.ts"
-import { initials } from "./views/avatar.ts"
+import { initials, userAvatar } from "./views/avatar.ts"
+import { photoCard } from "./views/photo.ts"
 import { helpPage } from "./views/help.ts"
 import { pauseStatus } from "./views/pause.ts"
 import { twoFactorSection } from "./views/security.ts"
@@ -64,6 +74,11 @@ app.get("/styles.css", (c) => {
 
 const isDatastar = (c: Context) => c.req.header("datastar-request") === "true"
 
+const filterOf = (c: Context): ActivityFilter => {
+  const filter = c.req.query("filter")
+  return isActivityFilter(filter) ? filter : "all"
+}
+
 /** Sets a control to a saved value without saving it again: listeners skip "imperative" changes. */
 // Simulated latency, so a control's pending state is visible.
 const latency = () => new Promise((resolve) => setTimeout(resolve, 400))
@@ -81,6 +96,8 @@ const flashes = {
   password: "Password changed",
   "two-factor-on": "Two-factor authentication on",
   "two-factor-off": "Two-factor authentication off",
+  photo: "Photo updated",
+  "photo-removed": "Photo removed",
 } as const
 type FlashKey = keyof typeof flashes
 
@@ -90,6 +107,8 @@ const errors = {
   "same-password": "Pick a password you haven't used",
   "wrong-code": "That code isn't right",
   "bad-date": "Pick a date in the next year",
+  "bad-photo": "Choose a PNG, JPEG, WebP or GIF image",
+  "big-photo": "Choose an image up to 2 MB",
 } as const
 type ErrorKey = keyof typeof errors
 
@@ -123,7 +142,7 @@ app.get("/", (c) => {
               ? flash(errors[errorKey as ErrorKey], "error")
               : "",
       },
-      settingsPage(isTab(tab) ? tab : "profile", parsePage(c.req.query("page"))),
+      settingsPage(isTab(tab) ? tab : "profile", parsePage(c.req.query("page"), filterOf(c)), filterOf(c)),
     ),
   )
 })
@@ -158,6 +177,8 @@ app.post("/profile", async (c) => {
     for (const id of ["profile-avatar-initials", "account-avatar-initials"]) {
       sse.patchElements(`<span id="${id}">${initials(profile.name)}</span>`)
     }
+    sse.patchElements(String(await accountCardBody()))
+    sse.patchElements(String(html`<span id="account-name">${profile.name}</span>`))
     patchStorage(sse)
     sse.patchSignals(JSON.stringify({ editOpen: false }))
     sse.patchElements(String(flash(flashes.profile)), { selector: "#flashes", mode: "append" })
@@ -166,10 +187,13 @@ app.post("/profile", async (c) => {
 
 app.post("/preferences", async (c) => {
   if (!isDatastar(c)) {
-    const { theme, fontSize, density, signOutAfter } = await c.req.parseBody()
+    const body = await c.req.parseBody()
+    const { theme, fontSize, density, signOutAfter } = body
     if (isTheme(theme)) state.theme = theme
     state.fontSize = parseFontSize(fontSize) ?? state.fontSize
     if (isDensity(density)) state.density = density
+    const accent = parseAccent(body.accent)
+    if (accent !== undefined) state.accent = accent
     state.signOutAfter = parseSignOutAfter(signOutAfter) ?? state.signOutAfter
     logActivity(`Appearance set to ${themes[state.theme]}, ${state.fontSize} px, ${densities[state.density].toLowerCase()}`)
     return redirectWithFlash(c, "preferences", "preferences")
@@ -224,6 +248,25 @@ app.post("/preferences/density", async (c) => {
   })
 })
 
+app.post("/preferences/accent", async (c) => {
+  const read = await SSE.readSignals(c.req.raw)
+  const incoming = read.success ? read.signals.accent : undefined
+  const accent = parseAccent(incoming || defaultAccent)
+  return SSE.stream(async (sse) => {
+    await latency()
+    if (accent === undefined) {
+      // Empty, not null: patching a signal to null removes it.
+      sse.patchSignals(JSON.stringify({ accent: state.accent ?? "" }))
+      sse.executeScript(setQuietly("accent", "setValue", state.accent ?? defaultAccent))
+      appendFlash(sse, "Pick a darker color, so button text stays readable", "error")
+      return
+    }
+    state.accent = accent
+    logActivity(accent ? `Accent color set to ${accent}` : "Accent color reset")
+    appendFlash(sse, accent ? `Accent color set to ${accent}` : "Accent color reset")
+  })
+})
+
 app.post("/preferences/sign-out", async (c) => {
   const read = await SSE.readSignals(c.req.raw)
   const minutes = parseSignOutAfter(read.success ? read.signals.signOutAfter : undefined)
@@ -264,6 +307,7 @@ app.post("/profile/status", async (c) => {
     }
     sse.patchElements(String(await profileCard(state.profile)))
     sse.patchSignals(JSON.stringify({ statusOpen: false }))
+    sse.patchElements(String(await accountCardBody()))
     patchStorage(sse)
     sse.patchElements(String(flash(status ? flashes.status : "Status cleared")), { selector: "#flashes", mode: "append" })
   })
@@ -278,6 +322,9 @@ app.post("/notifications", async (c) => {
     const body = await c.req.parseBody()
     for (const key of keys) state.notifications[key] = key in body
     if (isDigestFrequency(body.digest)) state.digest = body.digest
+    const start = parseTime(body.quietStart)
+    const end = parseTime(body.quietEnd)
+    if (start && end && start !== end) state.quietHours = { start, end }
     const pauseUntil = parsePauseUntil(body.pauseUntil)
     if (pauseUntil === undefined) return redirectWithError(c, "notifications", "bad-date")
     state.pauseUntil = pauseUntil
@@ -316,6 +363,84 @@ app.post("/notifications/pause", async (c) => {
     logActivity(date ? `Email paused until ${date}` : "Email resumed")
     sse.patchElements(String(await pauseStatus(date)))
     appendFlash(sse, date ? "Email paused" : "Email resumed")
+  })
+})
+
+// Each time saves once complete. The server rejects a start equal to the end, and sets the
+// changed field back.
+app.post("/notifications/quiet", async (c) => {
+  const read = await SSE.readSignals(c.req.raw)
+  const incoming = (read.success ? read.signals.quietHours : undefined) as { start?: unknown; end?: unknown } | undefined
+  const start = parseTime(incoming?.start)
+  const end = parseTime(incoming?.end)
+  return SSE.stream(async (sse) => {
+    await latency()
+    const saved = state.quietHours ?? { start: "22:00", end: "07:00" }
+    if (!start || !end || start === end) {
+      sse.patchSignals(JSON.stringify({ quietHours: saved }))
+      sse.executeScript(`${setQuietly("quiet-start", "setValue", saved.start)}; ${setQuietly("quiet-end", "setValue", saved.end)}`)
+      appendFlash(sse, "Quiet hours need different start and end times", "error")
+      return
+    }
+    state.quietHours = { start, end }
+    logActivity(`Quiet hours set to ${start}–${end}`)
+    appendFlash(sse, `Quiet hours set to ${start}–${end}`)
+  })
+})
+
+app.get("/photo/:version", (c) => {
+  if (!state.upload || state.photo !== `/photo/${c.req.param("version")}`) return c.notFound()
+  return c.body(state.upload.bytes as Uint8Array<ArrayBuffer>, 200, {
+    "Content-Type": state.upload.type,
+    "Cache-Control": "private, max-age=31536000, immutable",
+    "X-Content-Type-Options": "nosniff",
+  })
+})
+
+// A save replaces the photo card and both avatars whole: each holds a component host.
+async function patchPhoto(sse: SSE) {
+  sse.patchElements(String(await photoCard()), { mode: "replace" })
+  sse.patchElements(String(await userAvatar("profile-avatar", state.profile.name, state.photo, "large")), { mode: "replace" })
+  sse.patchElements(String(await userAvatar("account-avatar", state.profile.name, state.photo)), { mode: "replace" })
+  patchStorage(sse)
+}
+
+app.post("/profile/photo", async (c) => {
+  const body = await c.req.parseBody()
+  const file = body.photo
+  let error: ErrorKey | undefined
+  if (!(file instanceof File) || file.size === 0) error = "bad-photo"
+  else if (file.size > photoMaxBytes) error = "big-photo"
+  let bytes: Uint8Array | undefined
+  let type: string | undefined
+  if (!error) {
+    bytes = new Uint8Array(await (file as File).arrayBuffer())
+    type = sniffImage(bytes)
+    if (!type) error = "bad-photo"
+  }
+  if (!error) {
+    savePhoto(bytes!, type!)
+    logActivity("Updated photo")
+  }
+  if (!isDatastar(c)) return error ? redirectWithError(c, "profile", error) : redirectWithFlash(c, "profile", "photo")
+  return SSE.stream(async (sse) => {
+    if (error) {
+      appendFlash(sse, errors[error], "error")
+      return
+    }
+    await patchPhoto(sse)
+    appendFlash(sse, flashes.photo)
+  })
+})
+
+app.post("/profile/photo/remove", async (c) => {
+  state.photo = null
+  state.upload = null
+  logActivity("Removed photo")
+  if (!isDatastar(c)) return redirectWithFlash(c, "profile", "photo-removed")
+  return SSE.stream(async (sse) => {
+    await patchPhoto(sse)
+    appendFlash(sse, flashes["photo-removed"])
   })
 })
 
@@ -491,12 +616,13 @@ app.post("/command", async (c) => {
 // patches only the list, so the pagination keeps its state and focus.
 app.get("/activity", (c) => {
   const requested = c.req.query("page")
-  const page = parsePage(requested)
+  const filter = filterOf(c)
+  const page = parsePage(requested, filter)
   return SSE.stream(async (sse) => {
     // Simulated latency so the lazy-load indicator is visible.
     await new Promise((resolve) => setTimeout(resolve, 400))
-    if (requested === undefined) sse.patchElements(String(await activitySection(page)), { mode: "replace" })
-    else sse.patchElements(String(await activityList(page)))
+    if (requested === undefined) sse.patchElements(String(await activitySection(page, filter)), { mode: "replace" })
+    else sse.patchElements(String(await activityList(page, filter)))
   })
 })
 

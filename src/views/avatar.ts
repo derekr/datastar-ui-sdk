@@ -13,10 +13,10 @@ export function initials(name: string) {
 }
 
 /** The photo, with initials until it loads or if it fails. Without JS, the initials. */
-export function userAvatar(id: string, name: string, photo: string, size: "small" | "large" = "small") {
+export function userAvatar(id: string, name: string, photo: string | null, size: "small" | "large" = "small") {
   const a = avatar({ id })
   return html`<r-avatar ${hostOptions(avatar, { id })} ${part(a, "root")} class="${s[size]}" aria-hidden="true">
-    <img ${part(a, "image")} src="${photo}" alt="" />
+    ${photo ? html`<img ${part(a, "image")} src="${photo}" alt="" />` : ""}
     <span ${part(a, "fallback")}><span id="${id}-initials">${initials(name)}</span></span>
   </r-avatar>`
 }

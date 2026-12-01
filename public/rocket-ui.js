@@ -63,10 +63,12 @@ function withEvents(host, options) {
  * @param {string[]} [config.mirror] State keys copied into Rocket-local `$$` signals.
  * @param {string} [config.hostSlot] The slot the host element fills, when it isn't `root`.
  * @param {(host: HTMLElement) => object} [config.values] Options an attribute can't hold.
+ * @param {(el: HTMLElement, slot: string, instance: object) => object} [config.partProps] Part props an
+ *   attribute can't hold, like a time input segment's data, read from the instance.
  * @param {(context: object) => void} [config.extend] Component-specific wiring, run after binding.
  */
 export function rocketPrimitive(tag, primitive, config = {}) {
-  const { mirror = [], hostSlot = "root", values, extend } = config
+  const { mirror = [], hostSlot = "root", values, extend, partProps: extraProps } = config
   const schema = schemaOf(primitive)
   const optionKinds = Object.entries(schema.options).filter(([, kind]) => kind in codecs)
 
@@ -103,7 +105,9 @@ export function rocketPrimitive(tag, primitive, config = {}) {
         const props = {}
         if (el.hasAttribute("data-ui-id")) props.id = el.getAttribute("data-ui-id")
         // ui-sdk caches part records by slot and id, so positional parts without an id prop, like
-        // pagination links (page) or OTP slots (index), would all share the last one's props.
+        // pagination links (page) or OTP slots (index), would all share the last one's props. Other
+        // parts that need their own record, like color swatches, get an id from config.partProps.
+        // Not every slot: some, like tabs, use the id for the element's own id.
         const specs = Object.values(schema.slots[slot] ?? {})
         const kindOf = (spec) => (typeof spec === "string" ? spec : spec.kind)
         const positional = ["index", "page"].some((name) => name in (schema.slots[slot] ?? {}))
@@ -130,7 +134,7 @@ export function rocketPrimitive(tag, primitive, config = {}) {
           }
           if (value !== undefined) props[name] = value
         }
-        return props
+        return { ...props, ...extraProps?.(el, slot, instance) }
       }
 
       const sync = (part) => {

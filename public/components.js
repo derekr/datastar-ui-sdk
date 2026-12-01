@@ -5,17 +5,23 @@ import {
   avatar,
   checkbox,
   collapsible,
+  colorPicker,
   combobox,
   command,
   datePicker,
   dialog,
+  cropImage,
   drawer,
+  fileInput,
+  hoverCard,
+  imageCropper,
   menu,
   meter,
   monthGrid,
   numberInput,
   otpInput,
   pagination,
+  partState,
   passwordInput,
   popover,
   progress,
@@ -25,7 +31,11 @@ import {
   slider,
   switchPrimitive,
   tabs,
+  timeInput,
   toast,
+  toggle,
+  toggleGroup,
+  toolbar,
   toastRegion,
   tooltip,
 } from "/public/vendor/ui-sdk-core.js"
@@ -58,6 +68,88 @@ rocketPrimitive("r-accordion", accordion, {
 rocketPrimitive("r-checkbox", checkbox, {
   values: (host) => ({ defaultChecked: host.hasAttribute("default-checked") }),
 })
+// Presets share a slot, so each needs its own id to get its own record.
+rocketPrimitive("r-color-picker", colorPicker, {
+  partProps: (el, slot) => (slot === "swatch-item" ? { id: `swatch-${el.dataset.uiValue}` } : {}),
+})
+
+// A segment's prop is the segment's data, from the root's state; match it by key. The key is also
+// its id, so each segment gets its own record.
+rocketPrimitive("r-time-input", timeInput, {
+  partProps: (el, slot, instance) => {
+    if (slot !== "segment") return {}
+    const key = el.dataset.uiKey
+    const segment = partState(instance.part("root")).segments.find((item) => item.key === key)
+    return { id: key, segment }
+  },
+})
+
+// Toggles and toggle groups find their group and toolbar from the hosts around them. The options
+// are functions, read when needed, so it doesn't matter which element is defined first.
+const toolbarScope = (host) => () => host.parentElement?.closest("r-toolbar")?.api?.internal.scope
+rocketPrimitive("r-toolbar", toolbar)
+rocketPrimitive("r-toggle-group", toggleGroup, {
+  hostSlot: "group",
+  values: (host) => ({
+    defaultValue: (host.getAttribute("default-value") ?? "").split(",").filter(Boolean),
+    toolbar: toolbarScope(host),
+  }),
+})
+rocketPrimitive("r-toggle", toggle, {
+  values: (host) => ({
+    group: () => host.parentElement?.closest("r-toggle-group")?.api,
+    toolbar: toolbarScope(host),
+  }),
+})
+
+// A picked photo opens in the cropper named by data-cropper.
+rocketPrimitive("r-file-input", fileInput, {
+  extend({ host, instance, cleanup }) {
+    let shown = null
+    const update = () => {
+      const [file = null] = instance.get().value ?? []
+      if (file === shown) return
+      shown = file
+      document.getElementById(host.dataset.cropper)?.showFile?.(file)
+    }
+    cleanup(instance.subscribe(update))
+  },
+})
+
+// After each crop change settles, crop to a 256 px PNG and put it in the native file input named by
+// data-file-input, so the form's own post sends the cropped photo.
+rocketPrimitive("r-image-cropper", imageCropper, {
+  extend({ host, instance, cleanup }) {
+    const input = document.getElementById(host.dataset.fileInput)
+    let source = null
+    let url = null
+    let pending = Promise.resolve()
+    const crop = () => {
+      const area = instance.get().crop
+      if (!source || !area) return
+      const from = source
+      pending = cropImage(from, area, { width: 256, type: "image/png" }).then((cropped) => {
+        if (from !== source) return
+        const transfer = new DataTransfer()
+        transfer.items.add(new File([cropped], "photo.png", { type: cropped.type }))
+        input.files = transfer.files
+      })
+    }
+    host.showFile = (file) => {
+      if (url) URL.revokeObjectURL(url)
+      source = file
+      url = file ? URL.createObjectURL(file) : null
+      if (url) host.setAttribute("src", url)
+      else host.removeAttribute("src")
+    }
+    host.cropped = () => pending
+    host.addEventListener("cropchange", (event) => event.detail.reason === "image-load" && crop())
+    host.addEventListener("cropcommit", crop)
+    cleanup(() => url && URL.revokeObjectURL(url))
+  },
+})
+
+rocketPrimitive("r-hover-card", hoverCard)
 rocketPrimitive("r-avatar", avatar)
 rocketPrimitive("r-password-input", passwordInput)
 // Slots show the code's characters; ui-sdk's renderers write that text, and attributes can't.
@@ -80,7 +172,8 @@ rocketPrimitive("r-meter", meter, {
 // Page links are server links; keep Previous and Next pointing at the pages around the current one.
 rocketPrimitive("r-pagination", pagination, {
   extend({ host, instance, cleanup }) {
-    const href = (page) => `?tab=activity&page=${page}`
+    const filter = host.dataset.filter
+    const href = (page) => `?tab=activity${filter && filter !== "all" ? `&filter=${filter}` : ""}&page=${page}`
     const update = () => {
       const { page, pageCount } = instance.get()
       for (const [slot, target] of [["previous", page - 1], ["next", page + 1]]) {

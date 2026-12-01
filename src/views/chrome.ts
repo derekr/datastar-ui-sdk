@@ -1,8 +1,9 @@
 import { command } from "@ui-sdk/core/command"
 import { dialog } from "@ui-sdk/core/dialog"
+import { hoverCard } from "@ui-sdk/core/hover-card"
 import { menu } from "@ui-sdk/core/menu"
 import { html } from "hono/html"
-import { state } from "../state.ts"
+import { interests, state } from "../state.ts"
 import { hostOptions, part } from "../ui/ssr.ts"
 import { userAvatar } from "./avatar.ts"
 import { helpDrawer } from "./help.ts"
@@ -76,6 +77,30 @@ function commandPalette() {
 }
 
 /** Account menu. Items are links and a form; with JS, the tab links switch tabs in place. */
+/** What the account card shows. The server patches it when the profile or status changes. */
+export function accountCardBody() {
+  const { name, email, showEmail, interests: picked } = state.profile
+  return html`<div id="account-card-body" class="${s.accountCard}">
+    <p class="${s.cardName}">${name}</p>
+    ${state.status ? html`<p>${state.status}</p>` : ""}
+    ${showEmail ? html`<p class="${s.muted}">${email}</p>` : ""}
+    ${picked.length ? html`<p class="${s.muted}">${picked.map((key) => interests[key]).join(" · ")}</p>` : ""}
+  </div>`
+}
+
+/** Your name, with a preview of your profile when you pause on it. The link goes to the profile,
+ * which shows everything the card does. Without JS, it's just the link. */
+function accountCard() {
+  const options = { id: "account-card", delay: 300 }
+  const h = hoverCard(options)
+  return html`<r-hover-card ${hostOptions(hoverCard, options)}>
+    <a href="/?tab=profile" class="${s.accountName}" ${part(h, "trigger")}><span id="account-name">${state.profile.name}</span></a>
+    <hover-card-content ${part(h, "content", { side: "bottom", align: "end", sideOffset: 8 })}>
+      ${accountCardBody()}
+    </hover-card-content>
+  </r-hover-card>`
+}
+
 function accountMenu() {
   const options = { id: "account-menu" }
   const m = menu(options)
@@ -85,9 +110,8 @@ function accountMenu() {
     ${hostOptions(menu, options)}
     data-on:action="document.getElementById('settings-tabs') ? document.getElementById('settings-tabs').api.select(evt.detail.value) : location.assign('/?tab=' + evt.detail.value)"
   >
-    <a href="/?tab=profile" data-enhance class="${s.account}" ${part(m, "trigger")}>
+    <a href="/?tab=profile" data-enhance class="${s.account}" ${part(m, "trigger")} aria-label="Account menu">
       ${userAvatar("account-avatar", state.profile.name, state.photo)}
-      <span id="account-name">${state.profile.name}</span>
     </a>
     <menu-content ${part(m, "content", { align: "end", sideOffset: 6 })}>
       ${tab("profile", "Profile")}
@@ -104,7 +128,7 @@ function accountMenu() {
 export function header() {
   return html`<header class="${s.header}">
     <a href="/" class="${s.brand}">Acme</a>
-    <div class="${s.tools}">${commandPalette()} ${helpDrawer()} ${accountMenu()}</div>
+    <div class="${s.tools}">${commandPalette()} ${helpDrawer()} ${accountCard()} ${accountMenu()}</div>
   </header>`
 }
 

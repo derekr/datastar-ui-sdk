@@ -62,6 +62,30 @@ export function parseSignOutAfter(value: unknown) {
 
 export const statusMaxLength = 80
 
+export function parseTime(value: unknown) {
+  if (typeof value !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return undefined
+  return value
+}
+
+export const defaultAccent = "#18181b"
+export const accentPresets = ["#18181b", "#4f46e5", "#2563eb", "#0f766e", "#15803d", "#b45309", "#be123c", "#7e22ce"]
+
+function luminance(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+}
+
+/** An accent white button text stays readable on (4.5:1), as lowercase hex; null for the default. */
+export function parseAccent(value: unknown): string | null | undefined {
+  if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) return undefined
+  const hex = value.toLowerCase()
+  if (hex === defaultAccent) return null
+  return 1.05 / (luminance(hex) + 0.05) >= 4.5 ? hex : undefined
+}
+
 type State = {
   profile: Profile
   theme: Theme
@@ -69,10 +93,13 @@ type State = {
   density: Density
   signOutAfter: number
   status: string
-  photo: string
+  photo: string | null
+  upload: { bytes: Uint8Array; type: string } | null
   password: string
   twoFactor: boolean
   pauseUntil: string | null
+  accent: string | null
+  quietHours: { start: string; end: string } | null
   digest: DigestFrequency
   notifications: Record<NotificationKey, boolean>
   activity: { at: Date; text: string }[]
@@ -104,24 +131,57 @@ function seededActivity() {
 export const activityPageSize = 5
 const activityLimit = activityPageSize * 7
 
-export function activityPageCount() {
-  return Math.max(1, Math.ceil(state.activity.length / activityPageSize))
+export const activityFilters = { all: "All", "sign-ins": "Sign-ins", changes: "Changes" } as const
+export type ActivityFilter = keyof typeof activityFilters
+
+export function isActivityFilter(value: unknown): value is ActivityFilter {
+  return typeof value === "string" && value in activityFilters
 }
 
-export function activityPage(page: number) {
+function filtered(filter: ActivityFilter) {
+  if (filter === "all") return state.activity
+  const signIn = (text: string) => text.startsWith("Signed in")
+  return state.activity.filter((entry) => signIn(entry.text) === (filter === "sign-ins"))
+}
+
+export function activityPageCount(filter: ActivityFilter = "all") {
+  return Math.max(1, Math.ceil(filtered(filter).length / activityPageSize))
+}
+
+export function activityPage(page: number, filter: ActivityFilter = "all") {
   const start = (page - 1) * activityPageSize
-  return state.activity.slice(start, start + activityPageSize)
+  return filtered(filter).slice(start, start + activityPageSize)
 }
 
-export function parsePage(value: unknown) {
+export function parsePage(value: unknown, filter: ActivityFilter = "all") {
   const page = Math.trunc(Number(value))
-  return Number.isFinite(page) && page >= 1 ? Math.min(page, activityPageCount()) : 1
+  return Number.isFinite(page) && page >= 1 ? Math.min(page, activityPageCount(filter)) : 1
 }
 
 export const storageQuotaKb = 16
 
+export const photoMaxBytes = 2 * 1024 * 1024
+export const photoTypes = "image/png,image/jpeg,image/webp,image/gif"
+
+/** The image type its first bytes show, if it's one we accept. The browser's claimed type isn't trusted. */
+export function sniffImage(bytes: Uint8Array) {
+  const starts = (...values: number[]) => values.every((value, i) => bytes[i] === value)
+  if (starts(0x89, 0x50, 0x4e, 0x47)) return "image/png"
+  if (starts(0xff, 0xd8, 0xff)) return "image/jpeg"
+  if (starts(0x47, 0x49, 0x46, 0x38)) return "image/gif"
+  if (starts(0x52, 0x49, 0x46, 0x46) && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") return "image/webp"
+  return undefined
+}
+
+let uploads = 0
+
+export function savePhoto(bytes: Uint8Array, type: string) {
+  state.upload = { bytes, type }
+  state.photo = `/photo/${++uploads}`
+}
+
 export function exportFile() {
-  const { password, ...rest } = state
+  const { password, upload, ...rest } = state
   return JSON.stringify({ exportedAt: new Date().toISOString(), ...rest }, null, 2)
 }
 
@@ -163,9 +223,12 @@ function initialState(): State {
     signOutAfter: signOutMinutes.default,
     status: "",
     photo: "/public/avatar.svg",
+    upload: null,
     password: demoPassword,
     twoFactor: false,
     pauseUntil: null,
+    accent: null,
+    quietHours: { start: "22:00", end: "07:00" },
     digest: "weekly",
     notifications: {
       updates: true,

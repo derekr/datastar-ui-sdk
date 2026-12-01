@@ -55,7 +55,7 @@ body {
     text-align: start;
   }
 
-  :where(r-switch, r-dialog, r-alert-dialog, r-menu, r-tooltip, r-popover, r-drawer, r-checkbox) {
+  :where(r-switch, r-dialog, r-alert-dialog, r-menu, r-tooltip, r-popover, r-drawer, r-checkbox, r-hover-card) {
     display: inline-flex;
   }
 
@@ -67,11 +67,15 @@ body {
     display: inline-flex;
   }
 
-  :where(r-meter, date-picker-content, calendar-weekday, calendar-day, meter-track, meter-indicator) {
+  :where(r-meter, hover-card-content, date-picker-content, calendar-weekday, calendar-day, meter-track, meter-indicator) {
     display: block;
   }
 
-  :where(calendar-weeks) {
+  :where(r-file-input, file-input-dropzone, image-cropper-viewport, image-cropper-selection) {
+    display: block;
+  }
+
+  :where(calendar-weeks, r-toggle) {
     display: contents;
   }
 
@@ -98,6 +102,11 @@ r-checkbox:not(:defined) > [data-slot="checkbox"],
 r-segmented-control:not(:defined) > [data-slot="segmented-control-item"],
 r-segmented-control:not(:defined) > [data-slot="segmented-control-indicator"],
 r-date-picker:not(:defined),
+r-color-picker:not(:defined),
+r-toggle-group:not(:defined),
+r-file-input:not(:defined) [data-slot="file-input-dropzone"],
+r-file-input:defined > label[for],
+r-time-input:not(:defined),
 r-password-input:not(:defined) > [data-slot="password-input-toggle"],
 r-otp-input:not(:defined) > :is([data-slot="otp-input-group"], [data-slot="otp-input-separator"]),
 r-number-input:not(:defined) :is([data-slot="number-input-increment"], [data-slot="number-input-decrement"]),

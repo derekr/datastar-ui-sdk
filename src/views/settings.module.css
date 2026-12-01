@@ -293,3 +293,22 @@
 .advanced {
   border-block-start: 1px solid var(--ui-border);
 }
+
+.colorRow {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 2);
+}
+
+.toolbar {
+  flex-wrap: wrap;
+}
+
+.filterLinks {
+  display: flex;
+  gap: calc(var(--ui-spacing) * 1);
+}
+
+.filterLinks [aria-current="page"] {
+  border-color: var(--ui-primary);
+}

@@ -1,5 +1,9 @@
 import { html } from "hono/html"
 import {
+  activityFilters,
+  type ActivityFilter,
+  accentPresets,
+  defaultAccent,
   activityPage,
   activityPageCount,
   densities,
@@ -21,11 +25,14 @@ import {
 import { alertDialog } from "@ui-sdk/core/alert-dialog"
 import { checkbox } from "@ui-sdk/core/checkbox"
 import { collapsible } from "@ui-sdk/core/collapsible"
+import { colorPicker } from "@ui-sdk/core/color-picker"
 import { combobox } from "@ui-sdk/core/combobox"
 import { dialog } from "@ui-sdk/core/dialog"
 import { meter } from "@ui-sdk/core/meter"
 import { numberInput } from "@ui-sdk/core/number-input"
 import { pagination, paginationRange } from "@ui-sdk/core/pagination"
+import { toggle, toggleGroup } from "@ui-sdk/core/toggle"
+import { toolbar } from "@ui-sdk/core/toolbar"
 import { popover } from "@ui-sdk/core/popover"
 import { progress } from "@ui-sdk/core/progress"
 import { radioGroup } from "@ui-sdk/core/radio"
@@ -38,6 +45,8 @@ import { tooltip } from "@ui-sdk/core/tooltip"
 import { hostOptions, part } from "../ui/ssr.ts"
 import { userAvatar } from "./avatar.ts"
 import { pauseControl } from "./pause.ts"
+import { photoCard } from "./photo.ts"
+import { quietHours } from "./quiet.ts"
 import { securityCard } from "./security.ts"
 import s from "./settings.module.css"
 
@@ -220,6 +229,7 @@ function profilePanel() {
       ${profileCard(state.profile)}
     </div>
   </div>
+  ${photoCard()}
   ${securityCard()}
   ${exportCard()}</div>`
 }
@@ -451,12 +461,46 @@ function advancedSettings(minutes: number) {
   </r-collapsible>`
 }
 
+/** Accent color. Dragging previews it; letting go (or a preset, or Enter in the field) saves it.
+ * The server rejects colors too light for white button text and sets the picker back.
+ * Without JS, a native color field posts with the form. */
+function accentPicker(accent: string | null) {
+  const value = accent ?? defaultAccent
+  const options = { id: "accent", defaultValue: value, format: "hex" as const }
+  const c = colorPicker(options)
+  return html`<div class="${s.selectField}">
+    <span data-slot="field-label" id="accent-label">Accent color</span>
+    <r-color-picker
+      ${hostOptions(colorPicker, options)}
+      ${part(c, "root")}
+      aria-labelledby="accent-label"
+      data-on:valuechange="evt.detail.reason === 'imperative' || ($accent = evt.detail.value === '${defaultAccent}' ? '' : evt.detail.value)"
+      data-on:valuecommit="evt.detail.reason === 'imperative' || ($accent = evt.detail.value === '${defaultAccent}' ? '' : evt.detail.value, @post('/preferences/accent'))"
+      data-indicator:saving-accent__root
+      data-attr:aria-busy="$savingAccent ? 'true' : false"
+    >
+      <div ${part(c, "area")}><div ${part(c, "area-thumb")}></div></div>
+      <div ${part(c, "slider", { channel: "hue" })}><div ${part(c, "slider-thumb", { channel: "hue" })}></div></div>
+      <div class="${s.colorRow}">
+        <div ${part(c, "swatch")}></div>
+        <input ${part(c, "input")} aria-label="Accent color value" />
+      </div>
+      <div ${part(c, "swatches")} aria-label="Preset colors">
+        ${accentPresets.map((preset) => html`<button ${part(c, "swatch-item", { value: preset })}></button>`)}
+      </div>
+    </r-color-picker>
+    <input type="color" name="accent" value="${value}" aria-labelledby="accent-label" data-fallback-for="r-color-picker" />
+    <p class="${s.muted}">Buttons and switches use it. Pick a color dark enough for white text.</p>
+  </div>`
+}
+
 function preferencesPanel() {
   return html`<form method="post" action="/preferences" class="${s.card}">
     <div class="${s.cardHeader}"><h2>Appearance</h2></div>
     ${themeSelect(state.theme)}
     ${fontSizeSlider(state.fontSize)}
     ${densityControl(state.density)}
+    ${accentPicker(state.accent)}
     ${advancedSettings(state.signOutAfter)}
     <div class="${s.actions}" data-fallback-for="r-select">
       <button type="submit" data-slot="button" data-variant="solid">Save</button>
@@ -524,10 +568,11 @@ function notificationsPanel() {
     method="post"
     action="/notifications"
     class="${s.card}"
-    data-signals__root="${JSON.stringify({ notifications: state.notifications, digest: state.digest, pauseUntil: state.pauseUntil })}"
+    data-signals__root="${JSON.stringify({ notifications: state.notifications, digest: state.digest, pauseUntil: state.pauseUntil, quietHours: state.quietHours ?? { start: "22:00", end: "07:00" } })}"
   >
     <div class="${s.cardHeader}"><h2>Email notifications</h2></div>
     ${pauseControl()}
+    ${quietHours()}
     <div>${keys.map((key) => notificationRow(key, state.notifications[key]))}</div>
     ${digestRadios()}
     <div class="${s.actions}" data-fallback-for="r-switch">
@@ -538,12 +583,14 @@ function notificationsPanel() {
 
 const time = new Intl.DateTimeFormat("en", { timeStyle: "medium" })
 
-export function activityList(page = 1) {
-  if (!state.activity.length) {
-    return html`<ol id="activity-list" class="${s.activity}"><li class="${s.muted}">No activity yet.</li></ol>`
+export function activityList(page = 1, filter: ActivityFilter = "all") {
+  const entries = activityPage(page, filter)
+  if (!entries.length) {
+    const empty = !state.activity.length ? "No activity yet." : filter === "sign-ins" ? "No sign-ins yet." : "No changes yet."
+    return html`<ol id="activity-list" class="${s.activity}"><li class="${s.muted}">${empty}</li></ol>`
   }
   return html`<ol id="activity-list" class="${s.activity}">
-    ${activityPage(page).map(
+    ${entries.map(
       (entry) => html`<li>
         <span>${entry.text}</span>
         <time datetime="${entry.at.toISOString()}">${time.format(entry.at)}</time>
@@ -552,29 +599,31 @@ export function activityList(page = 1) {
   </ol>`
 }
 
-const pageHref = (page: number) => `/?tab=activity&page=${page}`
+const activityHref = (page: number, filter: ActivityFilter) =>
+  `/?tab=activity${filter === "all" ? "" : `&filter=${filter}`}${page > 1 ? `&page=${page}` : ""}`
 
 /** Page links. With JS, a page change asks the server for that page's entries and patches only the
  * list, so focus stays on the link; the range never needs an ellipsis, since activity is capped at
  * seven pages. Without JS, the links load the page. */
-function activityPager(page: number) {
-  const pageCount = activityPageCount()
+function activityPager(page: number, filter: ActivityFilter) {
+  const pageCount = activityPageCount(filter)
   if (pageCount < 2) return ""
   const options = { id: "activity-pages", pageCount, defaultPage: page }
   const p = pagination(options)
   const step = (slot: "previous" | "next", target: number, label: string) =>
-    html`<li ${part(p, "item")}><a ${part(p, slot)} data-enhance aria-label="${label}" ${target >= 1 && target <= pageCount ? html`href="${pageHref(target)}"` : ""}></a></li>`
+    html`<li ${part(p, "item")}><a ${part(p, slot)} data-enhance aria-label="${label}" ${target >= 1 && target <= pageCount ? html`href="${activityHref(target, filter)}"` : ""}></a></li>`
   return html`<r-pagination
     ${hostOptions(pagination, options)}
     ${part(p, "root")}
     aria-label="Activity pages"
-    data-on:pagechange="history.replaceState(null, '', '?tab=activity&page=' + evt.detail.value); @get('/activity?page=' + evt.detail.value)"
+    data-filter="${filter}"
+    data-on:pagechange="history.replaceState(null, '', '?tab=activity' + ($activityFilter === 'all' ? '' : '&filter=' + $activityFilter) + '&page=' + evt.detail.value); @get('/activity?page=' + evt.detail.value + '&filter=' + $activityFilter)"
   >
     <ul ${part(p, "list")}>
       ${step("previous", page - 1, "Previous page")}
       ${paginationRange({ page, pageCount }).map((item) =>
         typeof item === "number"
-          ? html`<li ${part(p, "item")}><a ${part(p, "link", { page: item })} href="${pageHref(item)}" data-enhance>${item}</a></li>`
+          ? html`<li ${part(p, "item")}><a ${part(p, "link", { page: item })} href="${activityHref(item, filter)}" data-enhance>${item}</a></li>`
           : html`<li ${part(p, "item")}><span ${part(p, "ellipsis")}>…</span></li>`,
       )}
       ${step("next", page + 1, "Next page")}
@@ -582,9 +631,40 @@ function activityPager(page: number) {
   </r-pagination>`
 }
 
-/** The list and its pages. The server replaces it whole when the tab opens or history is cleared. */
-export function activitySection(page: number) {
-  return html`<div id="activity-page" class="${s.stack}">${activityList(page)} ${activityPager(page)}</div>`
+/** The list and its pages. The server replaces it whole when the tab opens, the filter changes or
+ * history is cleared. */
+export function activitySection(page: number, filter: ActivityFilter = "all") {
+  return html`<div id="activity-page" class="${s.stack}">${activityList(page, filter)} ${activityPager(page, filter)}</div>`
+}
+
+/** The filter is a single-choice toggle group in a toolbar, with a download link after it; arrow
+ * keys move across all of them. Without JS, the filter is a row of links. */
+function activityToolbar(filter: ActivityFilter) {
+  const bar = toolbar({ id: "activity-toolbar" })
+  const groupOptions = { id: "activity-filter", defaultValue: [filter] }
+  const group = toggleGroup(groupOptions)
+  return html`<r-toolbar ${hostOptions(toolbar, { id: "activity-toolbar" })} ${part(bar, "root")} aria-label="Activity" class="${s.toolbar}">
+    <r-toggle-group
+      ${hostOptions(toggleGroup, groupOptions)}
+      ${part(group, "group")}
+      deselectable="false"
+      aria-label="Show"
+      data-on:valuechange="evt.detail.value.length === 0 ? evt.preventDefault() : ($activityFilter = evt.detail.value[0], history.replaceState(null, '', '?tab=activity' + ($activityFilter === 'all' ? '' : '&filter=' + $activityFilter)), @get('/activity?filter=' + $activityFilter))"
+    >
+      ${Object.entries(activityFilters).map(([value, label]) => {
+        const t = toggle({ id: `activity-filter-${value}`, value, group: () => group.api })
+        return html`<r-toggle ${hostOptions(toggle, { id: `activity-filter-${value}`, value })}><button ${part(t, "root")}>${label}</button></r-toggle>`
+      })}
+    </r-toggle-group>
+    <nav data-fallback-for="r-toggle-group" aria-label="Show" class="${s.filterLinks}">
+      ${Object.entries(activityFilters).map(
+        ([value, label]) =>
+          html`<a href="${activityHref(1, value as ActivityFilter)}" data-slot="button" ${value === filter ? html`aria-current="page"` : ""}>${label}</a>`,
+      )}
+    </nav>
+    <span ${part(bar, "separator")}></span>
+    <a ${part(bar, "link")} href="/export/download" download>Download JSON</a>
+  </r-toolbar>`
 }
 
 /** A destructive action behind a confirmation. Without JS, the trigger links to a confirm page.
@@ -623,18 +703,19 @@ export function clearActivityPage() {
   </div>`
 }
 
-function activityPanel(selected: boolean, page: number) {
-  return html`<div class="${s.card}">
+function activityPanel(selected: boolean, page: number, filter: ActivityFilter) {
+  return html`<div class="${s.card}" data-signals__root="${JSON.stringify({ activityFilter: filter })}">
     <div class="${s.cardHeader}">
       <h2>Recent activity</h2>
       <span class="${s.loading}" data-show="$loadingActivity" style="display: none">Loading…</span>
       ${clearActivity()}
     </div>
-    ${selected ? activitySection(page) : html`<div id="activity-page"><ol id="activity-list" class="${s.activity}"></ol></div>`}
+    ${activityToolbar(filter)}
+    ${selected ? activitySection(page, filter) : html`<div id="activity-page"><ol id="activity-list" class="${s.activity}"></ol></div>`}
   </div>`
 }
 
-export function settingsPage(tab: Tab, page = 1) {
+export function settingsPage(tab: Tab, page = 1, filter: ActivityFilter = "all") {
   const options = { id: "settings-tabs", defaultValue: tab }
   const t = tabsPrimitive(options)
   const panel = (value: Tab, content: ReturnType<typeof html>) =>
@@ -646,7 +727,7 @@ export function settingsPage(tab: Tab, page = 1) {
     </div>
     <r-tabs
       ${hostOptions(tabsPrimitive, options)}
-      data-on:valuechange="history.replaceState(null, '', '?tab=' + evt.detail.value); evt.detail.value === 'activity' && @get('/activity')"
+      data-on:valuechange="history.replaceState(null, '', '?tab=' + evt.detail.value); evt.detail.value === 'activity' && @get('/activity?filter=' + $activityFilter)"
       data-indicator:loading-activity__root
     >
       <tabs-list ${part(t, "list")} aria-label="Settings">
@@ -658,7 +739,7 @@ export function settingsPage(tab: Tab, page = 1) {
       ${panel("profile", profilePanel())}
       ${panel("preferences", preferencesPanel())}
       ${panel("notifications", notificationsPanel())}
-      ${panel("activity", activityPanel(tab === "activity", page))}
+      ${panel("activity", activityPanel(tab === "activity", page, filter))}
     </r-tabs>
   </div>`
 }

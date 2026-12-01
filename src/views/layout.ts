@@ -29,6 +29,7 @@ export function layout(options: LayoutOptions, body: Content) {
     density: state.density,
     signOutAfter: state.signOutAfter,
     storageKb: storageUsedKb(),
+    accent: state.accent ?? "",
     paletteOpen: false,
     query: "",
     command: "",
@@ -51,10 +52,10 @@ export function layout(options: LayoutOptions, body: Content) {
   <body
     data-density="${state.density}"
     data-attr:data-density="$density"
-    style="color-scheme: ${colorScheme(options.theme)}; --app-font-size: ${state.fontSize}px"
+    style="color-scheme: ${colorScheme(options.theme)}; --app-font-size: ${state.fontSize}px${state.accent ? `; --ui-primary: ${state.accent}; --ui-primary-foreground: #fff` : ""}"
     data-signals="${JSON.stringify(signals)}"
     data-style:color-scheme="$theme === 'system' ? 'light dark' : $theme"
-    data-effect="el.style.setProperty('--app-font-size', $fontSize + 'px')"
+    data-effect="el.style.setProperty('--app-font-size', $fontSize + 'px'); el.style.setProperty('--ui-primary', $accent || ''); el.style.setProperty('--ui-primary-foreground', $accent ? '#fff' : '')"
   >
     <div class="${s.shell}">
       ${header()}

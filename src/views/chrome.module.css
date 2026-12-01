@@ -101,3 +101,31 @@
 .kbd:empty {
   display: none;
 }
+
+.accountName {
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.accountName:hover {
+  text-decoration: underline;
+}
+
+.accountCard {
+  display: grid;
+  gap: calc(var(--ui-spacing) * 1);
+  min-inline-size: 14rem;
+}
+
+.accountCard p {
+  margin: 0;
+}
+
+.cardName {
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--ui-muted-foreground);
+}

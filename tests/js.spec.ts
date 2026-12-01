@@ -587,3 +587,256 @@ test.describe("activity pagination", () => {
     await expect(page.locator("#activity-pages")).toHaveCount(0)
   })
 })
+
+test.describe("accent color picker", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/?tab=preferences")
+  })
+
+  const primary = (page: import("@playwright/test").Page) =>
+    page.evaluate(() => getComputedStyle(document.body).getPropertyValue("--ui-primary").trim())
+
+  test("a preset applies at once, saves, and persists", async ({ page }) => {
+    const host = page.locator("#accent")
+    await expect(host).toHaveAttribute("role", "group")
+    await expect(host.locator("[data-ui-value='#18181b']")).toHaveAttribute("aria-selected", "true")
+    await host.locator("[data-ui-value='#0f766e']").click()
+    await expect.poll(() => primary(page)).toBe("#0f766e")
+    await expect(host).toHaveAttribute("aria-busy", "true")
+    await expect(page.locator(toastList)).toContainText(["Accent color set to #0f766e"])
+    await expect(host.locator("[data-ui-part=input]")).toHaveValue("#0f766e")
+    await expect(host.locator("[data-ui-value='#0f766e']")).toHaveAttribute("aria-selected", "true")
+
+    await page.reload()
+    await expect.poll(() => primary(page)).toBe("#0f766e")
+    await expect(page.locator("#accent [data-ui-part=input]")).toHaveValue("#0f766e")
+  })
+
+  test("typing a color and the hue slider's arrow keys save it", async ({ page }) => {
+    const input = page.locator("#accent [data-ui-part=input]")
+    await input.fill("#7e22ce")
+    await input.press("Enter")
+    await expect(page.locator(toastList)).toContainText(["Accent color set to #7e22ce"])
+
+    await page.locator("#accent [data-ui-part=slider-thumb]").press("ArrowLeft")
+    await expect(page.locator(toastList)).toHaveCount(2)
+    await expect(input).not.toHaveValue("#7e22ce")
+  })
+
+  test("a color too light for white text is set back, without saving again", async ({ page }) => {
+    const posts: string[] = []
+    page.on("request", (request) => request.url().endsWith("/preferences/accent") && posts.push(request.postData() ?? ""))
+    const input = page.locator("#accent [data-ui-part=input]")
+    await input.fill("#fde68a")
+    await input.press("Enter")
+    await expect(page.locator(toastList)).toContainText(["Pick a darker color, so button text stays readable"])
+    await expect(input).toHaveValue("#18181b")
+    await expect.poll(() => page.evaluate(() => document.body.style.getPropertyValue("--ui-primary"))).toBe("")
+    expect(posts).toHaveLength(1)
+  })
+})
+
+test.describe("quiet hours time inputs", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/?tab=notifications")
+  })
+
+  const segments = (page: import("@playwright/test").Page, id: string) =>
+    page.locator(`#${id} [data-ui-part=segment][role=spinbutton]`)
+
+  test("arrow keys and typing change a time, which saves once and persists", async ({ page }) => {
+    const posts: string[] = []
+    page.on("request", (request) => request.url().endsWith("/notifications/quiet") && posts.push(request.postData() ?? ""))
+    const start = segments(page, "quiet-start")
+    await expect(start).toHaveCount(3)
+    await expect(start.nth(0)).toHaveAttribute("aria-label", "hour")
+    await expect(start.nth(0)).toHaveValue("10")
+    await expect(start.nth(2)).toHaveValue("PM")
+
+    await start.nth(0).click()
+    await page.keyboard.press("ArrowUp")
+    await expect(start.nth(0)).toHaveAttribute("aria-valuenow", "11")
+    await expect(page.locator(toastList)).toContainText(["Quiet hours set to 23:00–07:00"])
+
+    await start.nth(0).click()
+    await page.keyboard.type("0930a")
+    await expect(start.nth(1)).toHaveValue("30")
+    await expect(start.nth(2)).toHaveValue("AM")
+    await expect(page.locator(toastList)).toContainText(["Quiet hours set to 09:30–07:00"])
+    expect(posts).toHaveLength(2)
+
+    await page.reload()
+    await expect(segments(page, "quiet-start").nth(0)).toHaveValue("09")
+    await expect(segments(page, "quiet-start").nth(2)).toHaveValue("AM")
+  })
+
+  test("a start equal to the end is set back", async ({ page }) => {
+    const end = segments(page, "quiet-end")
+    await end.nth(0).click()
+    await page.keyboard.type("1000p")
+    await expect(page.locator(toastList)).toContainText(["Quiet hours need different start and end times"])
+    await expect(end.nth(0)).toHaveValue("07")
+    await expect(end.nth(2)).toHaveValue("AM")
+  })
+})
+
+test.describe("activity toolbar and filter toggles", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/?tab=activity")
+  })
+
+  const pressed = (page: import("@playwright/test").Page) =>
+    page.locator("#activity-filter [data-ui-part=root]").evaluateAll((els) => els.map((el) => el.getAttribute("aria-pressed")))
+
+  test("a filter toggle filters in place and keeps the URL in sync", async ({ page }) => {
+    await expect(page.locator("#activity-toolbar")).toHaveAttribute("role", "toolbar")
+    await expect(page.locator("#activity-filter")).toHaveAttribute("role", "group")
+    expect(await pressed(page)).toEqual(["true", "false", "false"])
+
+    await page.locator("#activity-filter-sign-ins button").click()
+    await expect(page.locator("#activity-list li span")).toHaveText([
+      "Signed in on Firefox, macOS",
+      "Signed in on Safari, iOS",
+      "Signed in on Chrome, Windows",
+    ])
+    expect(await pressed(page)).toEqual(["false", "true", "false"])
+    await expect(page).toHaveURL(/\?tab=activity&filter=sign-ins$/)
+    await expect(page.locator("#activity-pages")).toHaveCount(0)
+
+    // Pressing the pressed toggle keeps it: one filter always applies.
+    await page.locator("#activity-filter-sign-ins button").click()
+    expect(await pressed(page)).toEqual(["false", "true", "false"])
+
+    await page.reload()
+    await expect(page.locator("#activity-filter-sign-ins button")).toHaveAttribute("aria-pressed", "true")
+    await expect(page.locator("#activity-list li")).toHaveCount(3)
+  })
+
+  test("arrow keys move across the toggles and the link, with one tab stop", async ({ page }) => {
+    const buttons = page.locator("#activity-filter [data-ui-part=root]")
+    const link = page.locator("#activity-toolbar [data-ui-part=link]")
+    await expect(buttons.nth(0)).toHaveAttribute("tabindex", "0")
+    await expect(link).toHaveAttribute("tabindex", "-1")
+    await buttons.nth(0).focus()
+    await page.keyboard.press("End")
+    await expect(link).toBeFocused()
+    await page.keyboard.press("ArrowLeft")
+    await expect(buttons.nth(2)).toBeFocused()
+    await page.keyboard.press("Space")
+    await expect(buttons.nth(2)).toHaveAttribute("aria-pressed", "true")
+    await expect(page.locator("#activity-list li span").first()).toHaveText("Theme set to System")
+  })
+
+  test("pages keep the filter", async ({ page }) => {
+    await page.locator("#activity-filter-changes button").click()
+    await expect(page.locator("#activity-pages [data-ui-part=link]")).toHaveCount(2)
+    await page.locator("#activity-pages [data-ui-page='2']").click()
+    await expect(page).toHaveURL(/\?tab=activity&filter=changes&page=2$/)
+    await expect(page.locator("#activity-list li span")).toHaveText([
+      "Security alerts on",
+      "Product updates on",
+      "Updated profile",
+      "Account created",
+    ])
+  })
+})
+
+test.describe("account hover card", () => {
+  test("opens on hover and on keyboard focus, and Escape closes it", async ({ page }) => {
+    const trigger = page.locator("#account-card [data-ui-part=trigger]")
+    const content = page.locator("#account-card hover-card-content")
+    await expect(trigger).toHaveAttribute("href", "/?tab=profile")
+    await trigger.hover()
+    await expect(content).toBeVisible()
+    await expect(content).toContainText("ada@example.com")
+    await expect(content).toContainText("Hypermedia · Web components")
+    await page.mouse.move(10, 400)
+    await expect(content).toBeHidden()
+
+    await page.locator("#help-trigger").focus()
+    await page.keyboard.press("Tab")
+    await expect(trigger).toBeFocused()
+    await expect(content).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(content).toBeHidden()
+    await expect(trigger).toBeFocused()
+  })
+
+  test("follows profile and status changes", async ({ page }) => {
+    await page.locator("#status [data-ui-part=trigger]").click()
+    await page.locator("#status-input").fill("Shipping components")
+    await page.locator("#status-input").press("Enter")
+    await expect(page.locator(toastList)).toContainText(["Status updated"])
+
+    await page.locator("#edit-profile a[data-ui-part=trigger]").click()
+    await page.locator("#profile-name").fill("Grace Hopper")
+    await page.locator("#show-email [data-ui-part=root]").click()
+    await page.locator("#edit-profile dialog-content button[type=submit]").click()
+    await expect(page.locator(toastList)).toContainText(["Profile saved"])
+
+    await expect(page.locator("#account-name")).toHaveText("Grace Hopper")
+    await page.locator("#account-card [data-ui-part=trigger]").hover()
+    const content = page.locator("#account-card hover-card-content")
+    await expect(content).toContainText("Grace Hopper")
+    await expect(content).toContainText("Shipping components")
+    await expect(content).not.toContainText("ada@example.com")
+  })
+
+  test("the account menu trigger is the avatar, named for screen readers", async ({ page }) => {
+    await expect(page.locator("r-menu [data-ui-part=trigger]")).toHaveAttribute("aria-label", "Account menu")
+  })
+})
+
+test.describe("photo upload", () => {
+  const photo = "tests/assets/photo.png"
+
+  test("a picked photo opens in the cropper; saving uploads the cropped square", async ({ page }) => {
+    const save = page.locator("#photo-card button[type=submit]").first()
+    await expect(save).toBeDisabled()
+    await expect(page.locator("#photo-cropper")).toBeHidden()
+
+    await page.locator("#photo-file").setInputFiles(photo)
+    const cropper = page.locator("#photo-cropper")
+    await expect(cropper).toBeVisible()
+    await expect(cropper).toHaveAttribute("role", "group")
+    await expect(cropper).not.toHaveAttribute("data-loading", /.*/)
+    await expect(cropper.locator("[data-ui-part=selection]")).toBeVisible()
+    await expect(save).toBeEnabled()
+
+    await cropper.locator("[data-ui-part=zoom]").fill("2")
+    await expect.poll(() => cropper.evaluate((el: any) => el.api.getCrop().width)).toBe(150)
+    await cropper.evaluate((el: any) => el.cropped())
+
+    const [request] = await Promise.all([page.waitForRequest("**/profile/photo"), save.click()])
+    expect(request.headers()["content-type"]).toContain("multipart/form-data")
+    await expect(page.locator(toastList)).toContainText(["Photo updated"])
+    const avatar = page.locator("#profile-avatar")
+    await expect(avatar).toHaveAttribute("data-loading-status", "loaded")
+    await expect(avatar.locator("img")).toHaveAttribute("src", /^\/photo\/\d+$/)
+    expect(await avatar.locator("img").evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([256, 256])
+    await expect(page.locator("#account-avatar img")).toHaveAttribute("src", /^\/photo\/\d+$/)
+    await expect(page.locator("#photo-cropper")).toBeHidden()
+
+    await page.reload()
+    await expect(page.locator("#profile-avatar img")).toHaveAttribute("src", /^\/photo\/\d+$/)
+  })
+
+  test("removing the photo falls back to the initials", async ({ page }) => {
+    await page.locator("#photo-file").setInputFiles(photo)
+    await page.locator("#photo-cropper").evaluate((el: any) => el.cropped())
+    await page.locator("#photo-card button[type=submit]").first().click()
+    await expect(page.locator(toastList)).toContainText(["Photo updated"])
+
+    await page.locator("form[action='/profile/photo/remove'] button").click()
+    await expect(page.locator(toastList)).toContainText(["Photo removed"])
+    await expect(page.locator("#profile-avatar img")).toHaveCount(0)
+    await expect(page.locator("#profile-avatar [data-ui-part=fallback]")).toHaveText("AL")
+    await expect(page.locator("#profile-avatar [data-ui-part=fallback]")).toBeVisible()
+  })
+
+  test("the file input rejects other file types", async ({ page }) => {
+    await page.locator("#photo-file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") })
+    await expect(page.locator("#photo-cropper")).toBeHidden()
+    await expect(page.locator("#photo-card button[type=submit]").first()).toBeDisabled()
+  })
+})
