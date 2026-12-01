@@ -1,0 +1,13 @@
+.small {
+  inline-size: calc(var(--ui-spacing) * 6);
+  block-size: calc(var(--ui-spacing) * 6);
+  border-radius: 50%;
+  font-size: 0.625rem;
+}
+
+.large {
+  inline-size: calc(var(--ui-spacing) * 12);
+  block-size: calc(var(--ui-spacing) * 12);
+  border-radius: 50%;
+  font-size: 1rem;
+}

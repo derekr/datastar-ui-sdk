@@ -69,9 +69,83 @@ type State = {
   density: Density
   signOutAfter: number
   status: string
+  photo: string
+  password: string
+  twoFactor: boolean
+  pauseUntil: string | null
   digest: DigestFrequency
   notifications: Record<NotificationKey, boolean>
   activity: { at: Date; text: string }[]
+}
+
+export const demoPassword = "lovelace1843"
+export const demoCode = "123456"
+
+const history = [
+  "Signed in on Firefox, macOS",
+  "Theme set to System",
+  "Digest set to weekly",
+  "Weekly digest off",
+  "Text size set to 14 px",
+  "Signed in on Safari, iOS",
+  "Updated profile",
+  "Security alerts on",
+  "Product updates on",
+  "Signed in on Chrome, Windows",
+  "Updated profile",
+  "Account created",
+]
+
+function seededActivity() {
+  const now = Date.now()
+  return history.map((text, i) => ({ at: new Date(now - (i + 1) * 47 * 60_000), text }))
+}
+
+export const activityPageSize = 5
+const activityLimit = activityPageSize * 7
+
+export function activityPageCount() {
+  return Math.max(1, Math.ceil(state.activity.length / activityPageSize))
+}
+
+export function activityPage(page: number) {
+  const start = (page - 1) * activityPageSize
+  return state.activity.slice(start, start + activityPageSize)
+}
+
+export function parsePage(value: unknown) {
+  const page = Math.trunc(Number(value))
+  return Number.isFinite(page) && page >= 1 ? Math.min(page, activityPageCount()) : 1
+}
+
+export const storageQuotaKb = 16
+
+export function exportFile() {
+  const { password, ...rest } = state
+  return JSON.stringify({ exportedAt: new Date().toISOString(), ...rest }, null, 2)
+}
+
+export function storageUsedKb() {
+  return Math.round((Buffer.byteLength(exportFile()) / 1024) * 10) / 10
+}
+
+/** Today in the server's time zone, as an ISO date. */
+export function today() {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+}
+
+export function maxPauseDate() {
+  const date = new Date(`${today()}T00:00:00Z`)
+  date.setUTCFullYear(date.getUTCFullYear() + 1)
+  return date.toISOString().slice(0, 10)
+}
+
+export function parsePauseUntil(value: unknown): string | null | undefined {
+  const date = [value].flat()[0]
+  if (date === undefined || date === null || date === "") return null
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return undefined
+  return date >= today() && date <= maxPauseDate() ? date : undefined
 }
 
 function initialState(): State {
@@ -88,6 +162,10 @@ function initialState(): State {
     density: "comfortable",
     signOutAfter: signOutMinutes.default,
     status: "",
+    photo: "/public/avatar.svg",
+    password: demoPassword,
+    twoFactor: false,
+    pauseUntil: null,
     digest: "weekly",
     notifications: {
       updates: true,
@@ -95,7 +173,7 @@ function initialState(): State {
       digest: false,
       marketing: false,
     },
-    activity: [{ at: new Date(), text: "Account created" }],
+    activity: seededActivity(),
   }
 }
 
@@ -108,7 +186,7 @@ export function resetState() {
 
 export function logActivity(text: string) {
   state.activity.unshift({ at: new Date(), text })
-  state.activity.length = Math.min(state.activity.length, 20)
+  state.activity.length = Math.min(state.activity.length, activityLimit)
 }
 
 export function isTheme(value: unknown): value is Theme {

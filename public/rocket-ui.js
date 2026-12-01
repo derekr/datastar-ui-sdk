@@ -92,13 +92,24 @@ export function rocketPrimitive(tag, primitive, config = {}) {
       host.setAttribute("data-ui-host", "")
 
       const slotOf = (el) => (el === host ? hostSlot : el.dataset.uiPart)
+      // Another host can also be its own root part, like an avatar inside the tabs; it isn't ours.
       const owns = (el) =>
-        el === host || (el.dataset?.uiPart && el.parentElement?.closest("[data-ui-host]") === host)
+        el === host ||
+        (el.dataset?.uiPart && !el.hasAttribute("data-ui-host") && el.parentElement?.closest("[data-ui-host]") === host)
 
       // A prop with `from` inherits from the part around it, like a toast's title from its toast.
+      let keys = 0
       const partProps = (el, slot) => {
         const props = {}
         if (el.hasAttribute("data-ui-id")) props.id = el.getAttribute("data-ui-id")
+        // ui-sdk caches part records by slot and id, so positional parts without an id prop, like
+        // pagination links (page) or OTP slots (index), would all share the last one's props.
+        const specs = Object.values(schema.slots[slot] ?? {})
+        const kindOf = (spec) => (typeof spec === "string" ? spec : spec.kind)
+        const positional = ["index", "page"].some((name) => name in (schema.slots[slot] ?? {}))
+        if (props.id === undefined && positional && !specs.some((spec) => ["id", "key"].includes(kindOf(spec)))) {
+          props.id = `${channel}:${slot}:${++keys}`
+        }
         if (el.hasAttribute("data-ui-value")) props.value = el.getAttribute("data-ui-value")
         for (const [name, spec] of Object.entries(schema.slots[slot] ?? {})) {
           const kind = typeof spec === "string" ? spec : spec.kind
@@ -125,6 +136,7 @@ export function rocketPrimitive(tag, primitive, config = {}) {
       const sync = (part) => {
         const record = instance.part(part.slot, part.props)
         part.disconnect ??= connect(record, part.el)
+        part.version = renderVersion(instance)
         part.shown = present(record)
         const next = attrs(record)
         if (part.shown) {
@@ -143,15 +155,14 @@ export function rocketPrimitive(tag, primitive, config = {}) {
 
       const watch = (part) => {
         const record = instance.part(part.slot, part.props)
-        part.version = renderVersion(instance)
         part.unwatch = subscribe(record, (liveOnly) => {
           if (present(record) !== part.shown) return sync(part)
           if (liveOnly) return
-          const version = renderVersion(instance)
-          if (version === part.version) return
-          part.version = version
-          sync(part)
+          if (renderVersion(instance) !== part.version) sync(part)
         })
+        // Binding a later part can change state before this part was watching, like an avatar's
+        // image that is already loaded. Catch up on anything missed since this part synced.
+        if (present(record) !== part.shown || renderVersion(instance) !== part.version) sync(part)
       }
 
       const add = (elements) => {

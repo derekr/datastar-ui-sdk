@@ -1,0 +1,60 @@
+.card {
+  display: grid;
+  gap: calc(var(--ui-spacing) * 6);
+  padding: calc(var(--ui-spacing) * 5);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+
+.card h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.form {
+  display: grid;
+  gap: calc(var(--ui-spacing) * 3);
+}
+
+.form h3,
+.form p {
+  margin: 0;
+}
+
+.form h3 {
+  font-size: 0.875rem;
+}
+
+.form + .form {
+  padding-block-start: calc(var(--ui-spacing) * 5);
+  border-block-start: 1px solid var(--ui-border);
+}
+
+.muted {
+  color: var(--ui-muted-foreground);
+}
+
+.on {
+  color: var(--ui-foreground);
+}
+
+.actions {
+  display: flex;
+  justify-content: end;
+}
+
+.otpRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 3);
+}
+
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

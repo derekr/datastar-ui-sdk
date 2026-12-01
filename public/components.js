@@ -2,14 +2,21 @@ import { rocketPrimitive } from "/public/rocket-ui.js"
 import {
   accordion,
   alertDialog,
+  avatar,
   checkbox,
   collapsible,
   combobox,
   command,
+  datePicker,
   dialog,
   drawer,
   menu,
+  meter,
+  monthGrid,
   numberInput,
+  otpInput,
+  pagination,
+  passwordInput,
   popover,
   progress,
   radioGroup,
@@ -51,6 +58,83 @@ rocketPrimitive("r-accordion", accordion, {
 rocketPrimitive("r-checkbox", checkbox, {
   values: (host) => ({ defaultChecked: host.hasAttribute("default-checked") }),
 })
+rocketPrimitive("r-avatar", avatar)
+rocketPrimitive("r-password-input", passwordInput)
+// Slots show the code's characters; ui-sdk's renderers write that text, and attributes can't.
+rocketPrimitive("r-otp-input", otpInput, {
+  extend({ host, instance, cleanup }) {
+    const slots = [...host.querySelectorAll('[data-ui-part="slot"]')]
+    const render = () => {
+      const value = instance.get().value ?? ""
+      for (const slot of slots) slot.textContent = value[Number(slot.dataset.uiIndex)] ?? ""
+    }
+    render()
+    cleanup(instance.subscribe(render))
+  },
+})
+// The value label is a function, which an attribute can't hold.
+rocketPrimitive("r-meter", meter, {
+  values: (host) => ({ getValueLabel: (value) => `${value} KB of ${host.getAttribute("max")} KB` }),
+})
+
+// Page links are server links; keep Previous and Next pointing at the pages around the current one.
+rocketPrimitive("r-pagination", pagination, {
+  extend({ host, instance, cleanup }) {
+    const href = (page) => `?tab=activity&page=${page}`
+    const update = () => {
+      const { page, pageCount } = instance.get()
+      for (const [slot, target] of [["previous", page - 1], ["next", page + 1]]) {
+        const el = host.querySelector(`[data-ui-part="${slot}"]`)
+        if (target >= 1 && target <= pageCount) el?.setAttribute("href", href(target))
+        else el?.removeAttribute("href")
+      }
+    }
+    update()
+    cleanup(instance.subscribe(update))
+  },
+})
+
+// The server renders the first month's weeks. When the month changes, its weeks are rendered again
+// from the server's day <template>, and the adapter binds the new days.
+// A single date is a string, though the schema calls the value a list.
+rocketPrimitive("r-date-picker", datePicker, {
+  values: (host) => ({ defaultValue: host.getAttribute("default-value") || null }),
+  extend({ host, instance, cleanup }) {
+    const weeks = host.querySelector("[data-weeks]")
+    const heading = host.querySelector('[data-ui-part="heading"]')
+    const day = host.querySelector("template[data-day]")
+    const weekStartsOn = Number(host.getAttribute("week-starts-on") ?? 0)
+    const monthName = new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    })
+    let shown = instance.get().month
+    const render = () => {
+      const { month } = instance.get()
+      if (month === shown) return
+      shown = month
+      heading.textContent = monthName.format(new Date(`${month}-01T00:00:00Z`))
+      weeks.replaceChildren(
+        ...monthGrid(`${month}-01`, { weekStartsOn, fixedWeeks: false }).map((dates) => {
+          const week = document.createElement("calendar-week")
+          week.dataset.uiPart = "week"
+          week.append(
+            ...dates.map((date) => {
+              const el = day.content.firstElementChild.cloneNode(true)
+              el.dataset.uiValue = date
+              el.textContent = String(Number(date.slice(8)))
+              return el
+            }),
+          )
+          return week
+        }),
+      )
+    }
+    cleanup(instance.subscribe(render))
+  },
+})
+
 rocketPrimitive("r-number-input", numberInput, {
   values: (host) => (host.hasAttribute("default-value") ? { defaultValue: Number(host.getAttribute("default-value")) } : {}),
 })

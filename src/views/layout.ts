@@ -1,7 +1,7 @@
 import { html } from "hono/html"
 import type { HtmlEscapedString } from "hono/utils/html"
 import { stylesheet } from "../css-modules/registry.ts"
-import { state, type Theme } from "../state.ts"
+import { state, storageUsedKb, type Theme } from "../state.ts"
 import { header } from "./chrome.ts"
 import s from "./layout.module.css"
 
@@ -28,6 +28,7 @@ export function layout(options: LayoutOptions, body: Content) {
     fontSize: state.fontSize,
     density: state.density,
     signOutAfter: state.signOutAfter,
+    storageKb: storageUsedKb(),
     paletteOpen: false,
     query: "",
     command: "",

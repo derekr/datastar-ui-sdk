@@ -54,6 +54,19 @@ Status: **confirmed** means reproduced outside this app; **suspected** means it 
 - **What happens:** `schemaOf(numberInput).options` lists `min`, `max`, `step` and `name`, but not `value` or `defaultValue`. `numberInput({ defaultValue: 30 })` works at runtime.
 - **Workaround here:** the `values` hook for `r-number-input` in `public/components.js` reads `default-value`.
 
+### Part records are cached by slot and `id`, so positional props don't tell parts apart
+
+- **Status:** suspected. ui-sdk's own renderers may always pass an id, which would make this a contract the renderer docs should state.
+- **What happens:** `pagination(...).part("link", { page: 1 }) === part("link", { page: 3 })` is `true`, and the shared record takes the last props. Bound to three server links, every click reports page 3. The same holds for OTP `slot` and calendar `weekday` (`index`) and slider `thumb`. With an `id` prop the records differ.
+- **Repro:** `const pg = pagination({ id: "pg", pageCount: 3 }); pg.part("link", { page: 1 }) === pg.part("link", { page: 3 }) // true`.
+- **Workaround here:** `partProps` in `public/rocket-ui.js` gives positional parts their own id.
+
+### `schemaOf(datePicker)` gives `value` and `defaultValue` the kind `"list"`, but a single date is a string
+
+- **Status:** suspected, like the combobox's `multiple` case: the kind covers range mode's pair.
+- **What happens:** the types say `ISODate | [ISODate, ISODate] | null`. A schema-driven renderer that splits the attribute into a list passes `["2026-12-15"]` in single mode.
+- **Workaround here:** the `values` hook for `r-date-picker` in `public/components.js` passes the attribute as a string.
+
 ### `schemaOf(combobox)` and `schemaOf(select)` give `value`/`defaultValue` the kind `"string"`, even with `multiple`
 
 - **Status:** suspected. The kind describes the attribute, and `@ui-sdk/web` splits comma lists itself.

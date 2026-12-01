@@ -1,10 +1,14 @@
 import { html } from "hono/html"
 import {
+  activityPage,
+  activityPageCount,
   densities,
   digestFrequencies,
   fontSizes,
   signOutMinutes,
   statusMaxLength,
+  storageQuotaKb,
+  storageUsedKb,
   interests,
   notificationLabels,
   state,
@@ -19,7 +23,9 @@ import { checkbox } from "@ui-sdk/core/checkbox"
 import { collapsible } from "@ui-sdk/core/collapsible"
 import { combobox } from "@ui-sdk/core/combobox"
 import { dialog } from "@ui-sdk/core/dialog"
+import { meter } from "@ui-sdk/core/meter"
 import { numberInput } from "@ui-sdk/core/number-input"
+import { pagination, paginationRange } from "@ui-sdk/core/pagination"
 import { popover } from "@ui-sdk/core/popover"
 import { progress } from "@ui-sdk/core/progress"
 import { radioGroup } from "@ui-sdk/core/radio"
@@ -30,6 +36,9 @@ import { switchPrimitive } from "@ui-sdk/core/switch"
 import { tabs as tabsPrimitive } from "@ui-sdk/core/tabs"
 import { tooltip } from "@ui-sdk/core/tooltip"
 import { hostOptions, part } from "../ui/ssr.ts"
+import { userAvatar } from "./avatar.ts"
+import { pauseControl } from "./pause.ts"
+import { securityCard } from "./security.ts"
 import s from "./settings.module.css"
 
 export const tabs = {
@@ -44,19 +53,8 @@ export function isTab(value: unknown): value is Tab {
   return typeof value === "string" && value in tabs
 }
 
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]!.toUpperCase())
-    .join("")
-}
-
 export function profileCard(profile: Profile, status = state.status) {
-  return html`<div id="profile-card" class="${s.profile}">
-    <span class="${s.avatar}" aria-hidden="true">${initials(profile.name)}</span>
-    <div>
+  return html`<div id="profile-card">
       <p class="${s.name}">${profile.name}</p>
       ${status ? html`<p class="${s.status}" data-profile-status>${status}</p>` : ""}
       <p class="${s.muted}">${profile.email}${profile.showEmail ? "" : html` · <span data-email-hidden>hidden from others</span>`}</p>
@@ -66,7 +64,6 @@ export function profileCard(profile: Profile, status = state.status) {
             ${profile.interests.map((key) => html`<li class="${s.tag}">${interests[key]}</li>`)}
           </ul>`
         : ""}
-    </div>
   </div>`
 }
 
@@ -218,8 +215,12 @@ function profilePanel() {
       </r-dialog>
       </div>
     </div>
-    ${profileCard(state.profile)}
+    <div class="${s.profile}">
+      ${userAvatar("profile-avatar", state.profile.name, state.photo, "large")}
+      ${profileCard(state.profile)}
+    </div>
   </div>
+  ${securityCard()}
   ${exportCard()}</div>`
 }
 
@@ -305,7 +306,20 @@ function exportCard() {
       <span class="${s.muted}" data-text="$exportProgress + '%'"></span>
     </r-progress>
     <p id="export-result" data-show="!$exporting"></p>
+    ${storageMeter()}
   </form>`
+}
+
+/** How much of the quota your data uses. The server patches $storageKb after changes. */
+function storageMeter() {
+  const used = storageUsedKb()
+  const options = { id: "storage", min: 0, max: storageQuotaKb, value: used }
+  const m = meter({ ...options, getValueLabel: (value: number) => `${value} KB of ${storageQuotaKb} KB` })
+  return html`<r-meter ${hostOptions(meter, options)} ${part(m, "root")} data-attr:value="$storageKb">
+    <span ${part(m, "label")}>Storage used</span>
+    <span ${part(m, "value")} data-text="$storageKb + ' KB of ${storageQuotaKb} KB'">${used} KB of ${storageQuotaKb} KB</span>
+    <meter-track ${part(m, "track")}><meter-indicator ${part(m, "indicator")}></meter-indicator></meter-track>
+  </r-meter>`
 }
 
 function themeSelect(theme: Theme) {
@@ -510,9 +524,10 @@ function notificationsPanel() {
     method="post"
     action="/notifications"
     class="${s.card}"
-    data-signals__root="${JSON.stringify({ notifications: state.notifications, digest: state.digest })}"
+    data-signals__root="${JSON.stringify({ notifications: state.notifications, digest: state.digest, pauseUntil: state.pauseUntil })}"
   >
     <div class="${s.cardHeader}"><h2>Email notifications</h2></div>
+    ${pauseControl()}
     <div>${keys.map((key) => notificationRow(key, state.notifications[key]))}</div>
     ${digestRadios()}
     <div class="${s.actions}" data-fallback-for="r-switch">
@@ -523,18 +538,53 @@ function notificationsPanel() {
 
 const time = new Intl.DateTimeFormat("en", { timeStyle: "medium" })
 
-export function activityList() {
+export function activityList(page = 1) {
   if (!state.activity.length) {
     return html`<ol id="activity-list" class="${s.activity}"><li class="${s.muted}">No activity yet.</li></ol>`
   }
   return html`<ol id="activity-list" class="${s.activity}">
-    ${state.activity.map(
+    ${activityPage(page).map(
       (entry) => html`<li>
         <span>${entry.text}</span>
         <time datetime="${entry.at.toISOString()}">${time.format(entry.at)}</time>
       </li>`,
     )}
   </ol>`
+}
+
+const pageHref = (page: number) => `/?tab=activity&page=${page}`
+
+/** Page links. With JS, a page change asks the server for that page's entries and patches only the
+ * list, so focus stays on the link; the range never needs an ellipsis, since activity is capped at
+ * seven pages. Without JS, the links load the page. */
+function activityPager(page: number) {
+  const pageCount = activityPageCount()
+  if (pageCount < 2) return ""
+  const options = { id: "activity-pages", pageCount, defaultPage: page }
+  const p = pagination(options)
+  const step = (slot: "previous" | "next", target: number, label: string) =>
+    html`<li ${part(p, "item")}><a ${part(p, slot)} data-enhance aria-label="${label}" ${target >= 1 && target <= pageCount ? html`href="${pageHref(target)}"` : ""}></a></li>`
+  return html`<r-pagination
+    ${hostOptions(pagination, options)}
+    ${part(p, "root")}
+    aria-label="Activity pages"
+    data-on:pagechange="history.replaceState(null, '', '?tab=activity&page=' + evt.detail.value); @get('/activity?page=' + evt.detail.value)"
+  >
+    <ul ${part(p, "list")}>
+      ${step("previous", page - 1, "Previous page")}
+      ${paginationRange({ page, pageCount }).map((item) =>
+        typeof item === "number"
+          ? html`<li ${part(p, "item")}><a ${part(p, "link", { page: item })} href="${pageHref(item)}" data-enhance>${item}</a></li>`
+          : html`<li ${part(p, "item")}><span ${part(p, "ellipsis")}>…</span></li>`,
+      )}
+      ${step("next", page + 1, "Next page")}
+    </ul>
+  </r-pagination>`
+}
+
+/** The list and its pages. The server replaces it whole when the tab opens or history is cleared. */
+export function activitySection(page: number) {
+  return html`<div id="activity-page" class="${s.stack}">${activityList(page)} ${activityPager(page)}</div>`
 }
 
 /** A destructive action behind a confirmation. Without JS, the trigger links to a confirm page.
@@ -573,18 +623,18 @@ export function clearActivityPage() {
   </div>`
 }
 
-function activityPanel(selected: boolean) {
+function activityPanel(selected: boolean, page: number) {
   return html`<div class="${s.card}">
     <div class="${s.cardHeader}">
       <h2>Recent activity</h2>
       <span class="${s.loading}" data-show="$loadingActivity" style="display: none">Loading…</span>
       ${clearActivity()}
     </div>
-    ${selected ? activityList() : html`<ol id="activity-list" class="${s.activity}"></ol>`}
+    ${selected ? activitySection(page) : html`<div id="activity-page"><ol id="activity-list" class="${s.activity}"></ol></div>`}
   </div>`
 }
 
-export function settingsPage(tab: Tab) {
+export function settingsPage(tab: Tab, page = 1) {
   const options = { id: "settings-tabs", defaultValue: tab }
   const t = tabsPrimitive(options)
   const panel = (value: Tab, content: ReturnType<typeof html>) =>
@@ -608,7 +658,7 @@ export function settingsPage(tab: Tab) {
       ${panel("profile", profilePanel())}
       ${panel("preferences", preferencesPanel())}
       ${panel("notifications", notificationsPanel())}
-      ${panel("activity", activityPanel(tab === "activity"))}
+      ${panel("activity", activityPanel(tab === "activity", page))}
     </r-tabs>
   </div>`
 }

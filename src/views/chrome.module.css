@@ -36,17 +36,6 @@
   border-color: transparent;
 }
 
-.avatar {
-  display: grid;
-  place-items: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
-  border-radius: 50%;
-  background: var(--ui-primary);
-  color: var(--ui-primary-foreground);
-  font-size: 0.6875rem;
-  font-weight: 600;
-}
 
 .palette {
   inline-size: min(32rem, calc(100vw - 2rem));

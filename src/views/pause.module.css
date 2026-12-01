@@ -1,0 +1,17 @@
+.pause {
+  display: grid;
+  gap: calc(var(--ui-spacing) * 1.5);
+  justify-items: start;
+  padding-block-end: calc(var(--ui-spacing) * 3);
+  border-block-end: 1px solid var(--ui-border);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+}
+
+.status {
+  margin: 0;
+  color: var(--ui-muted-foreground);
+}

@@ -75,7 +75,7 @@ test("search: the palette trigger links to a search page with result links", asy
 
 test("clear history: the alert dialog trigger links to a confirmation page", async ({ page }) => {
   await page.goto("/?tab=activity")
-  await expect(page.locator("#activity-list li")).toContainText(["Account created"])
+  await expect(page.locator("#activity-list li")).toContainText(["Signed in on Firefox, macOS"])
   await page.locator("r-alert-dialog a[data-ui-part=trigger]").click()
   await expect(page).toHaveURL(/\/activity\/clear$/)
   await page.locator("form[action='/activity/clear'] button[type=submit]").click()
@@ -152,4 +152,77 @@ test("help: the drawer trigger links to a help page with every answer showing", 
   await expect(page).toHaveURL(/\/help$/)
   await expect(page.locator("main accordion-panel")).toHaveCount(4)
   for (const panel of await page.locator("main accordion-panel").all()) await expect(panel).toBeVisible()
+})
+
+test("avatar: the initials show without JS", async ({ page }) => {
+  await page.goto("/")
+  await expect(page.locator("#profile-avatar [data-ui-part=fallback]")).toHaveText("AL")
+  await expect(page.locator("#profile-avatar [data-ui-part=fallback]")).toBeVisible()
+})
+
+test("storage meter is rendered on the server", async ({ page }) => {
+  await page.goto("/")
+  await expect(page.locator("#storage")).toHaveAttribute("role", "meter")
+  await expect(page.locator("#storage")).toHaveAttribute("aria-valuetext", /KB of 16 KB$/)
+  await expect(page.locator("#storage [data-ui-part=value]")).toHaveText(/KB of 16 KB$/)
+})
+
+test("security: plain password fields change the password", async ({ page }) => {
+  await page.goto("/")
+  await expect(page.locator("#new-password [data-ui-part=toggle]")).toBeHidden()
+  await page.locator("#current-password-control").fill("lovelace1843")
+  await page.locator("#new-password-control").fill("short")
+  await page.locator("#password-form button[type=submit]").click()
+  await expect(page).toHaveURL(/error=short-password$/)
+  await expect(page.locator("app-flash")).toHaveText("Use at least 10 characters")
+
+  await page.locator("#current-password-control").fill("lovelace1843")
+  await page.locator("#new-password-control").fill("analytical-engine")
+  await page.locator("#password-form button[type=submit]").click()
+  await expect(page).toHaveURL(/flash=password$/)
+  await page.locator("#current-password-control").fill("lovelace1843")
+  await page.locator("#new-password-control").fill("difference-engine")
+  await page.locator("#password-form button[type=submit]").click()
+  await expect(page).toHaveURL(/error=wrong-password$/)
+})
+
+test("security: the two-factor code is a plain text field", async ({ page }) => {
+  await page.goto("/")
+  await expect(page.locator("#two-factor-otp [data-ui-part=slot]").first()).toBeHidden()
+  await page.locator("#two-factor-code").fill("123456")
+  await page.locator("#two-factor button[type=submit]").click()
+  await expect(page).toHaveURL(/flash=two-factor-on$/)
+  await expect(page.locator("#two-factor")).toContainText("On.")
+  await page.locator("#two-factor button[type=submit]").click()
+  await expect(page).toHaveURL(/flash=two-factor-off$/)
+  await expect(page.locator("#two-factor-code")).toBeVisible()
+})
+
+test("notifications: pausing uses a native date field", async ({ page }) => {
+  await page.goto("/?tab=notifications")
+  await expect(page.locator("r-date-picker")).toBeHidden()
+  const field = page.locator("input[type=date][name=pauseUntil]")
+  const now = new Date()
+  const date = new Date(now.getFullYear(), now.getMonth() + 1, 10)
+  const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-10`
+  await field.fill(iso)
+  await page.locator("form[action='/notifications'] button[type=submit]").click()
+  await expect(page).toHaveURL(/flash=notifications$/)
+  await expect(page.locator("#pause-status")).toContainText("Email is paused until")
+  await expect(field).toHaveValue(iso)
+
+  await field.fill("")
+  await page.locator("form[action='/notifications'] button[type=submit]").click()
+  await expect(page.locator("#pause-status")).toHaveText("Email isn't paused.")
+})
+
+test("activity: page links load each page", async ({ page }) => {
+  await page.goto("/?tab=activity")
+  await expect(page.locator("#activity-list li")).toHaveCount(5)
+  await page.locator("#activity-pages a[data-ui-page='3']").click()
+  await expect(page).toHaveURL(/\?tab=activity&page=3$/)
+  await expect(page.locator("#activity-list li span").last()).toHaveText("Account created")
+  await expect(page.locator("#activity-pages a[data-ui-page='3']")).toHaveAttribute("aria-current", "page")
+  await page.locator("#activity-pages [data-ui-part=previous]").click()
+  await expect(page).toHaveURL(/\?tab=activity&page=2$/)
 })

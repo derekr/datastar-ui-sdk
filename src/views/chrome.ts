@@ -4,6 +4,7 @@ import { menu } from "@ui-sdk/core/menu"
 import { html } from "hono/html"
 import { state } from "../state.ts"
 import { hostOptions, part } from "../ui/ssr.ts"
+import { userAvatar } from "./avatar.ts"
 import { helpDrawer } from "./help.ts"
 import s from "./chrome.module.css"
 
@@ -74,15 +75,6 @@ function commandPalette() {
   </r-dialog>`
 }
 
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0]!.toUpperCase())
-    .join("")
-}
-
 /** Account menu. Items are links and a form; with JS, the tab links switch tabs in place. */
 function accountMenu() {
   const options = { id: "account-menu" }
@@ -94,7 +86,7 @@ function accountMenu() {
     data-on:action="document.getElementById('settings-tabs') ? document.getElementById('settings-tabs').api.select(evt.detail.value) : location.assign('/?tab=' + evt.detail.value)"
   >
     <a href="/?tab=profile" data-enhance class="${s.account}" ${part(m, "trigger")}>
-      <span class="${s.avatar}" aria-hidden="true">${initials(state.profile.name)}</span>
+      ${userAvatar("account-avatar", state.profile.name, state.photo)}
       <span id="account-name">${state.profile.name}</span>
     </a>
     <menu-content ${part(m, "content", { align: "end", sideOffset: 6 })}>

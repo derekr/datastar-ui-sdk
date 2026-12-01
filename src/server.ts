@@ -4,7 +4,12 @@ import { ServerSentEventGenerator as SSE } from "@starfederation/datastar-sdk/we
 import { Hono, type Context } from "hono"
 import { stylesheet } from "./css-modules/registry.ts"
 import {
+  demoCode,
   densities,
+  exportFile,
+  parsePage,
+  parsePauseUntil,
+  storageUsedKb,
   digestFrequencies,
   isDensity,
   isDigestFrequency,
@@ -24,9 +29,13 @@ import {
 } from "./state.ts"
 import { commandList, commands, searchCommands, searchPage } from "./views/chrome.ts"
 import { flash, layout } from "./views/layout.ts"
+import { initials } from "./views/avatar.ts"
 import { helpPage } from "./views/help.ts"
+import { pauseStatus } from "./views/pause.ts"
+import { twoFactorSection } from "./views/security.ts"
 import {
   activityList,
+  activitySection,
   clearActivityPage,
   editProfilePage,
   isTab,
@@ -69,8 +78,29 @@ const flashes = {
   notifications: "Notifications saved",
   "activity-cleared": "Activity history cleared",
   "signed-out": "Signed out (this demo keeps you signed in)",
+  password: "Password changed",
+  "two-factor-on": "Two-factor authentication on",
+  "two-factor-off": "Two-factor authentication off",
 } as const
 type FlashKey = keyof typeof flashes
+
+const errors = {
+  "wrong-password": "Your current password isn't right",
+  "short-password": "Use at least 10 characters",
+  "same-password": "Pick a password you haven't used",
+  "wrong-code": "That code isn't right",
+  "bad-date": "Pick a date in the next year",
+} as const
+type ErrorKey = keyof typeof errors
+
+function redirectWithError(c: Context, tab: Tab, key: ErrorKey) {
+  return c.redirect(`/?tab=${tab}&error=${key}`, 303)
+}
+
+const appendFlash = (sse: SSE, message: string, type?: "success" | "error" | "info") =>
+  sse.patchElements(String(flash(message, type)), { selector: "#flashes", mode: "append" })
+
+const patchStorage = (sse: SSE) => sse.patchSignals(JSON.stringify({ storageKb: storageUsedKb() }))
 
 function redirectWithFlash(c: Context, tab: Tab, key: FlashKey) {
   return c.redirect(`/?tab=${tab}&flash=${key}`, 303)
@@ -79,15 +109,21 @@ function redirectWithFlash(c: Context, tab: Tab, key: FlashKey) {
 app.get("/", (c) => {
   const tab = c.req.query("tab")
   const flashKey = c.req.query("flash")
+  const errorKey = c.req.query("error")
   return c.html(
     layout(
       {
         title: "Settings",
         theme: state.theme,
         signals: { editOpen: false, statusOpen: false },
-        flash: flashKey && flashKey in flashes ? flash(flashes[flashKey as FlashKey]) : "",
+        flash:
+          flashKey && flashKey in flashes
+            ? flash(flashes[flashKey as FlashKey])
+            : errorKey && errorKey in errors
+              ? flash(errors[errorKey as ErrorKey], "error")
+              : "",
       },
-      settingsPage(isTab(tab) ? tab : "profile"),
+      settingsPage(isTab(tab) ? tab : "profile", parsePage(c.req.query("page"))),
     ),
   )
 })
@@ -119,6 +155,10 @@ app.post("/profile", async (c) => {
     state.profile = profile
     logActivity("Updated profile")
     sse.patchElements(String(await profileCard(profile)))
+    for (const id of ["profile-avatar-initials", "account-avatar-initials"]) {
+      sse.patchElements(`<span id="${id}">${initials(profile.name)}</span>`)
+    }
+    patchStorage(sse)
     sse.patchSignals(JSON.stringify({ editOpen: false }))
     sse.patchElements(String(flash(flashes.profile)), { selector: "#flashes", mode: "append" })
   })
@@ -224,6 +264,7 @@ app.post("/profile/status", async (c) => {
     }
     sse.patchElements(String(await profileCard(state.profile)))
     sse.patchSignals(JSON.stringify({ statusOpen: false }))
+    patchStorage(sse)
     sse.patchElements(String(flash(status ? flashes.status : "Status cleared")), { selector: "#flashes", mode: "append" })
   })
 })
@@ -237,6 +278,9 @@ app.post("/notifications", async (c) => {
     const body = await c.req.parseBody()
     for (const key of keys) state.notifications[key] = key in body
     if (isDigestFrequency(body.digest)) state.digest = body.digest
+    const pauseUntil = parsePauseUntil(body.pauseUntil)
+    if (pauseUntil === undefined) return redirectWithError(c, "notifications", "bad-date")
+    state.pauseUntil = pauseUntil
     logActivity("Updated notifications")
     return redirectWithFlash(c, "notifications", "notifications")
   }
@@ -253,6 +297,78 @@ app.post("/notifications", async (c) => {
       logActivity(message)
       sse.patchElements(String(flash(message)), { selector: "#flashes", mode: "append" })
     }
+  })
+})
+
+// The date picker already shows the date; the server saves it, or sets the picker back.
+app.post("/notifications/pause", async (c) => {
+  const read = await SSE.readSignals(c.req.raw)
+  const date = parsePauseUntil(read.success ? read.signals.pauseUntil : undefined)
+  return SSE.stream(async (sse) => {
+    await latency()
+    if (date === undefined) {
+      sse.patchSignals(JSON.stringify({ pauseUntil: state.pauseUntil }))
+      sse.executeScript(setQuietly("pause-until", "setValue", state.pauseUntil))
+      appendFlash(sse, errors["bad-date"], "error")
+      return
+    }
+    state.pauseUntil = date
+    logActivity(date ? `Email paused until ${date}` : "Email resumed")
+    sse.patchElements(String(await pauseStatus(date)))
+    appendFlash(sse, date ? "Email paused" : "Email resumed")
+  })
+})
+
+app.post("/password", async (c) => {
+  const body = await c.req.parseBody()
+  const current = String(body.currentPassword ?? "")
+  const next = String(body.newPassword ?? "")
+  const error: ErrorKey | undefined =
+    current !== state.password ? "wrong-password" : next.length < 10 ? "short-password" : next === current ? "same-password" : undefined
+  if (!error) {
+    state.password = next
+    logActivity("Changed password")
+  }
+  if (!isDatastar(c)) return error ? redirectWithError(c, "profile", error) : redirectWithFlash(c, "profile", "password")
+  return SSE.stream(async (sse) => {
+    await latency()
+    if (error) {
+      appendFlash(sse, errors[error], "error")
+      return
+    }
+    sse.executeScript("document.getElementById('password-form')?.reset()")
+    appendFlash(sse, flashes.password)
+  })
+})
+
+// The section holds the code input's host, so it's replaced whole rather than morphed.
+app.post("/two-factor", async (c) => {
+  const code = String((await c.req.parseBody()).code ?? "").trim()
+  const valid = code === demoCode
+  if (valid) {
+    state.twoFactor = true
+    logActivity("Turned on two-factor authentication")
+  }
+  if (!isDatastar(c)) return valid ? redirectWithFlash(c, "profile", "two-factor-on") : redirectWithError(c, "profile", "wrong-code")
+  return SSE.stream(async (sse) => {
+    await latency()
+    if (!valid) {
+      sse.executeScript(setQuietly("two-factor-otp", "setValue", ""))
+      appendFlash(sse, errors["wrong-code"], "error")
+      return
+    }
+    sse.patchElements(String(await twoFactorSection()), { mode: "replace" })
+    appendFlash(sse, flashes["two-factor-on"])
+  })
+})
+
+app.post("/two-factor/off", async (c) => {
+  state.twoFactor = false
+  logActivity("Turned off two-factor authentication")
+  if (!isDatastar(c)) return redirectWithFlash(c, "profile", "two-factor-off")
+  return SSE.stream(async (sse) => {
+    sse.patchElements(String(await twoFactorSection()), { mode: "replace" })
+    appendFlash(sse, flashes["two-factor-off"])
   })
 })
 
@@ -274,9 +390,6 @@ app.post("/notifications/digest", async (c) => {
   })
 })
 
-const exportFile = () =>
-  JSON.stringify({ exportedAt: new Date().toISOString(), profile: state.profile, theme: state.theme, fontSize: state.fontSize, density: state.density, signOutAfter: state.signOutAfter, status: state.status, notifications: state.notifications, digest: state.digest, activity: state.activity }, null, 2)
-
 app.get("/export/download", (c) =>
   c.body(exportFile(), 200, {
     "Content-Type": "application/json; charset=utf-8",
@@ -295,6 +408,7 @@ app.post("/export", (c) => {
       await new Promise((resolve) => setTimeout(resolve, 90))
     }
     logActivity("Exported data")
+    patchStorage(sse)
     sse.patchElements('<p id="export-result" data-show="!$exporting"><a href="/export/download" download>Download acme-export.json</a></p>')
     sse.patchElements(String(flash("Export ready")), { selector: "#flashes", mode: "append" })
   })
@@ -316,7 +430,8 @@ app.post("/activity/clear", async (c) => {
     // Simulated latency so the confirm button's pending state is visible.
     await new Promise((resolve) => setTimeout(resolve, 700))
     clear()
-    sse.patchElements(String(await activityList()))
+    sse.patchElements(String(await activitySection(1)), { mode: "replace" })
+    patchStorage(sse)
     sse.patchElements(String(flash(flashes["activity-cleared"])), { selector: "#flashes", mode: "append" })
   })
 })
@@ -372,13 +487,18 @@ app.post("/command", async (c) => {
   })
 })
 
-app.get("/activity", () =>
-  SSE.stream(async (sse) => {
+// Opening the tab replaces the list and its pages, since entries may have been added. A page change
+// patches only the list, so the pagination keeps its state and focus.
+app.get("/activity", (c) => {
+  const requested = c.req.query("page")
+  const page = parsePage(requested)
+  return SSE.stream(async (sse) => {
     // Simulated latency so the lazy-load indicator is visible.
     await new Promise((resolve) => setTimeout(resolve, 400))
-    sse.patchElements(String(await activityList()))
-  }),
-)
+    if (requested === undefined) sse.patchElements(String(await activitySection(page)), { mode: "replace" })
+    else sse.patchElements(String(await activityList(page)))
+  })
+})
 
 const port = Number(process.env.PORT ?? 3000)
 serve({ fetch: app.fetch, port }, (info) => {

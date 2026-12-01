@@ -67,6 +67,14 @@ body {
     display: inline-flex;
   }
 
+  :where(r-meter, date-picker-content, calendar-weekday, calendar-day, meter-track, meter-indicator) {
+    display: block;
+  }
+
+  :where(calendar-weeks) {
+    display: contents;
+  }
+
   /* Without JS, accordion and collapsible panels show: their triggers can't open them. */
   r-accordion:not(:defined) [data-slot="accordion-panel"][hidden],
   r-collapsible:not(:defined) [data-slot="collapsible-panel"][hidden] {
@@ -89,6 +97,9 @@ r-combobox:not(:defined),
 r-checkbox:not(:defined) > [data-slot="checkbox"],
 r-segmented-control:not(:defined) > [data-slot="segmented-control-item"],
 r-segmented-control:not(:defined) > [data-slot="segmented-control-indicator"],
+r-date-picker:not(:defined),
+r-password-input:not(:defined) > [data-slot="password-input-toggle"],
+r-otp-input:not(:defined) > :is([data-slot="otp-input-group"], [data-slot="otp-input-separator"]),
 r-number-input:not(:defined) :is([data-slot="number-input-increment"], [data-slot="number-input-decrement"]),
 r-accordion:not(:defined) [data-slot="accordion-trigger"]::after,
 r-collapsible:not(:defined) [data-slot="collapsible-trigger"]::after {
@@ -130,4 +141,17 @@ a[data-slot],
 
 [data-ui-host][aria-busy="true"] {
   opacity: 0.55;
+}
+
+/* Without JS, the code is the OTP input's own native field, styled like the other inputs. */
+r-otp-input:not(:defined) > [data-slot="otp-input-control"] {
+  block-size: calc(var(--ui-spacing) * 8);
+  inline-size: 9rem;
+  padding-inline: calc(var(--ui-spacing) * 2.5);
+  border: 1px solid var(--ui-input);
+  border-radius: var(--ui-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0.3em;
 }

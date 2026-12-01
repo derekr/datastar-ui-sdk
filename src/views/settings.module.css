@@ -48,16 +48,6 @@
   align-items: center;
 }
 
-.avatar {
-  display: grid;
-  place-items: center;
-  inline-size: calc(var(--ui-spacing) * 12);
-  block-size: calc(var(--ui-spacing) * 12);
-  border-radius: 50%;
-  background: var(--ui-primary);
-  color: var(--ui-primary-foreground);
-  font-weight: 600;
-}
 
 .profile p {
   margin: 0;
