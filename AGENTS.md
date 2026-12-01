@@ -35,6 +35,11 @@ Split the work three ways:
 - **Use `__root` on signal attributes inside a Rocket host** (`data-signals__root`, `data-indicator:name__root`) when they should stay page-level. Otherwise Rocket scopes them to the component.
 - **Unstable dependency.** The adapter and `src/ui/ssr.ts` use `@ui-sdk/core/renderer`, which ui-sdk documents as internal and liable to change in any release. Keep `@ui-sdk/core` pinned exactly, and re-test both after any bump.
 
+## Cloud sessions
+
+- Start a session on the `datastar-ui-sdk` environment **without selecting the repository**. Selecting it makes the session fail while setting it up (see `UPSTREAM_BUGS.md`, probably because the repo uses SHA-256 git objects).
+- Then attach `derekr/datastar-ui-sdk` from inside the session (with push access) and clone it. The repo is private, so the environment's setup script can't clone it; run `npm ci` after cloning.
+
 ## Tests
 
 - `npm test` runs the Playwright suite in `tests/`: `js.spec.ts` with JavaScript on, `no-js.spec.ts` with it off. It starts its own server on port 3100 (`TEST_PORT` to change it) and runs one test at a time, since the app keeps its state in memory.
