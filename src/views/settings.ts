@@ -1,0 +1,475 @@
+import { html } from "hono/html"
+import {
+  digestFrequencies,
+  fontSizes,
+  interests,
+  notificationLabels,
+  state,
+  themes,
+  type NotificationKey,
+  type Profile,
+  type Theme,
+} from "../state.ts"
+import { alertDialog } from "@ui-sdk/core/alert-dialog"
+import { combobox } from "@ui-sdk/core/combobox"
+import { dialog } from "@ui-sdk/core/dialog"
+import { progress } from "@ui-sdk/core/progress"
+import { radioGroup } from "@ui-sdk/core/radio"
+import { select } from "@ui-sdk/core/select"
+import { slider } from "@ui-sdk/core/slider"
+import { switchPrimitive } from "@ui-sdk/core/switch"
+import { tabs as tabsPrimitive } from "@ui-sdk/core/tabs"
+import { tooltip } from "@ui-sdk/core/tooltip"
+import { hostOptions, part } from "../ui/ssr.ts"
+import s from "./settings.module.css"
+
+export const tabs = {
+  profile: "Profile",
+  preferences: "Preferences",
+  notifications: "Notifications",
+  activity: "Activity",
+} as const
+export type Tab = keyof typeof tabs
+
+export function isTab(value: unknown): value is Tab {
+  return typeof value === "string" && value in tabs
+}
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]!.toUpperCase())
+    .join("")
+}
+
+export function profileCard(profile: Profile) {
+  return html`<div id="profile-card" class="${s.profile}">
+    <span class="${s.avatar}" aria-hidden="true">${initials(profile.name)}</span>
+    <div>
+      <p class="${s.name}">${profile.name}</p>
+      <p class="${s.muted}">${profile.email}</p>
+      <p>${profile.bio}</p>
+      ${profile.interests.length
+        ? html`<ul class="${s.tags}" aria-label="Interests">
+            ${profile.interests.map((key) => html`<li class="${s.tag}">${interests[key]}</li>`)}
+          </ul>`
+        : ""}
+    </div>
+  </div>`
+}
+
+/** An info button whose hint is a tooltip. Without JS, `title` shows the same hint. */
+export function infoTip(id: string, label: string, hint: string) {
+  const t = tooltip({ id })
+  return html`<r-tooltip ${hostOptions(tooltip, { id })}>
+    <button ${part(t, "trigger")} aria-label="${label}" title="${hint}" class="${s.info}">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path>
+      </svg>
+    </button>
+    <tooltip-content ${part(t, "content", { sideOffset: 6 })}>${hint}</tooltip-content>
+  </r-tooltip>`
+}
+
+/** Interests: a multiple Combobox with chips. Editing is local; the form's Save submits it,
+ * through one hidden value input per chosen interest. Without JS, a list of checkboxes. */
+function interestsField(chosen: string[]) {
+  const options = { id: "interests", name: "interests", multiple: true }
+  const c = combobox({ ...options, defaultValue: chosen })
+  return html`<div data-slot="field">
+    <r-combobox ${hostOptions(combobox, options)} default-value="${chosen.join(",")}" class="${s.combobox}">
+      <label ${part(c, "label")} data-slot="field-label">Interests</label>
+      <div class="${s.chipsInput}">
+        <ul class="${s.chips}" data-chips></ul>
+        <input ${part(c, "input")} placeholder="Add an interest…" />
+        <button ${part(c, "trigger")} aria-label="Show interests"></button>
+      </div>
+      <combobox-content ${part(c, "content")}>
+        <combobox-list ${part(c, "list")}>
+          ${Object.entries(interests).map(
+            ([value, label]) => html`<combobox-item ${part(c, "item", { value, label })}>
+              ${label}<combobox-item-indicator ${part(c, "item-indicator", { item: value })}></combobox-item-indicator>
+            </combobox-item>`,
+          )}
+        </combobox-list>
+        <combobox-empty ${part(c, "empty", { stash: true })}>No matching interests.</combobox-empty>
+      </combobox-content>
+      <div data-value-inputs>
+        ${chosen.map((value) => html`<input ${part(c, "value-input", { value })} />`)}
+      </div>
+      <template data-chip>
+        <li class="${s.chip}"><span data-chip-label></span><button type="button" data-chip-remove aria-label="Remove"></button></li>
+      </template>
+    </r-combobox>
+    <fieldset data-fallback-for="r-combobox" class="${s.fallbackChoices}">
+      <legend data-slot="field-label">Interests</legend>
+      ${Object.entries(interests).map(
+        ([value, label]) => html`<label><input type="checkbox" name="interests" value="${value}" ${chosen.includes(value) ? "checked" : ""} /> ${label}</label>`,
+      )}
+    </fieldset>
+    <p data-slot="field-description">Up to 5.</p>
+  </div>`
+}
+
+type FormErrors = Partial<Record<keyof Profile, string>>
+
+export function editProfilePage(profile: Profile, errors: FormErrors = {}) {
+  return html`<div class="${s.page}">
+    <div class="${s.heading}">
+      <h1>Edit profile</h1>
+      <p>Changes show on your profile as soon as you save.</p>
+    </div>
+    <div class="${s.card}">${profileForm(profile, null, errors)}</div>
+  </div>`
+}
+
+type DialogInstance = ReturnType<typeof dialog>
+
+/** Plain fields styled by web.css through data-slot; no script needed. In a dialog, Cancel is its close part. */
+export function profileForm(profile: Profile, inDialog: DialogInstance | null, errors: FormErrors = {}) {
+  const error = (key: keyof Profile) =>
+    errors[key] ? html`<p class="${s.error}" data-slot="field-error">${errors[key]}</p>` : ""
+  return html`<form
+    method="post"
+    action="/profile"
+    class="${s.form}"
+    data-on:submit__prevent="@post('/profile', {contentType: 'form'})"
+    data-indicator:saving-profile__root
+  >
+    <div data-slot="field">
+      <label data-slot="field-label" for="profile-name">Name</label>
+      <input data-slot="input" id="profile-name" name="name" value="${profile.name}" required maxlength="60" autocomplete="name" />
+      ${error("name")}
+    </div>
+    <div data-slot="field">
+      <label data-slot="field-label" for="profile-email">Email</label>
+      <input data-slot="input" id="profile-email" name="email" type="email" value="${profile.email}" required autocomplete="email" />
+      ${error("email")}
+    </div>
+    <div data-slot="field">
+      <label data-slot="field-label" for="profile-bio">Bio</label>
+      <textarea data-slot="textarea" id="profile-bio" name="bio" maxlength="160" rows="3" aria-describedby="profile-bio-hint">${profile.bio}</textarea>
+      <p data-slot="field-description" id="profile-bio-hint">Up to 160 characters.</p>
+      ${error("bio")}
+    </div>
+    ${interestsField(profile.interests)}
+    ${error("interests")}
+    <div class="${s.actions}">
+      ${inDialog
+        ? html`<button ${part(inDialog, "close")}>Cancel</button>`
+        : html`<a href="/?tab=profile" data-slot="button">Cancel</a>`}
+      <button type="submit" data-slot="button" data-variant="solid" data-attr:aria-busy="$savingProfile ? 'true' : false">Save</button>
+    </div>
+  </form>`
+}
+
+function profilePanel() {
+  const options = { id: "edit-profile" }
+  const d = dialog(options)
+  // The trigger is a link to the full edit page; with the dialog bound, it opens in place.
+  // The server closes it after a save by patching $editOpen to false.
+  return html`<div class="${s.stack}"><div class="${s.card}">
+    <div class="${s.cardHeader}">
+      <h2>Profile</h2>
+      <r-dialog
+        ${hostOptions(dialog, options)}
+        data-on:openchange="$editOpen = evt.detail.value"
+        data-effect="$editOpen || el.api?.close()"
+      >
+        <a href="/profile/edit" data-enhance ${part(d, "trigger")}>Edit profile</a>
+        <dialog-backdrop ${part(d, "backdrop")}></dialog-backdrop>
+        <dialog-content ${part(d, "content")} class="${s.dialog}">
+          <h2 ${part(d, "title")}>Edit profile</h2>
+          <p ${part(d, "description")}>Changes show on your profile as soon as you save.</p>
+          ${profileForm(state.profile, d)}
+        </dialog-content>
+      </r-dialog>
+    </div>
+    ${profileCard(state.profile)}
+  </div>
+  ${exportCard()}</div>`
+}
+
+/** A server job whose progress streams in: the server patches $exportProgress, and data-attr
+ * passes it to the progress bar's `value` option. Without JS, the form downloads the file. */
+function exportCard() {
+  const options = { id: "export-progress", value: 0 }
+  const p = progress(options)
+  return html`<form
+    method="post"
+    action="/export"
+    class="${s.card}"
+    data-on:submit__prevent="@post('/export')"
+    data-indicator:exporting__root
+  >
+    <div class="${s.cardHeader}">
+      <div>
+        <h2>Your data</h2>
+        <p class="${s.muted}">Download your profile, settings and activity as JSON.</p>
+      </div>
+      <button type="submit" data-slot="button" data-attr:disabled="$exporting" data-attr:aria-busy="$exporting ? 'true' : false">Export data</button>
+    </div>
+    <r-progress
+      ${hostOptions(progress, options)}
+      data-attr:value="$exportProgress"
+      data-show="$exportProgress > 0"
+      style="display: none"
+      class="${s.progress}"
+    >
+      <span ${part(p, "label")}>Preparing export</span>
+      <progress-track ${part(p, "track")}><progress-indicator ${part(p, "indicator")}></progress-indicator></progress-track>
+      <span class="${s.muted}" data-text="$exportProgress + '%'"></span>
+    </r-progress>
+    <p id="export-result" data-show="!$exporting"></p>
+  </form>`
+}
+
+function themeSelect(theme: Theme) {
+  const options = { id: "theme", name: "theme", defaultValue: theme }
+  const sel = select(options)
+  return html`<div class="${s.selectField}">
+    <r-select
+      ${hostOptions(select, options)}
+      data-on:valuechange="evt.detail.reason === 'imperative' || ($theme = evt.detail.value, @post('/preferences'))"
+      data-indicator:saving-theme__root
+      data-attr:aria-busy="$savingTheme ? 'true' : false"
+    >
+      <select-label ${part(sel, "label")}>Theme</select-label>
+      <button ${part(sel, "trigger")}><select-value ${part(sel, "value", { text: true })}>${themes[theme]}</select-value></button>
+      <select-content ${part(sel, "content")}>
+        ${Object.entries(themes).map(
+          ([value, label]) => html`<select-item ${part(sel, "item", { value, label })}>
+            ${label}<select-item-indicator ${part(sel, "item-indicator", { item: value })}></select-item-indicator>
+          </select-item>`,
+        )}
+      </select-content>
+    </r-select>
+    <label data-fallback-for="r-select">
+      Theme
+      <select name="theme">
+        ${Object.entries(themes).map(
+          ([value, label]) => html`<option value="${value}" ${value === theme ? "selected" : ""}>${label}</option>`,
+        )}
+      </select>
+    </label>
+    <p class="${s.muted}">System follows your device's light or dark setting.</p>
+  </div>`
+}
+
+function fontSizeSlider(size: number) {
+  const options = { id: "font-size", min: fontSizes.min, max: fontSizes.max, step: 1 }
+  const sl = slider({ ...options, defaultValue: size })
+  // Dragging previews the size through $fontSize; letting go saves it once.
+  return html`<div class="${s.selectField}">
+    <span class="${s.labelRow}">
+      <span data-slot="field-label" id="font-size-label">Text size</span>
+      ${infoTip("tip-font-size", "About text size", "Scales all text in the app. Saved when you let go.")}
+    </span>
+    <div class="${s.sliderRow}">
+      <r-slider
+        ${hostOptions(slider, options)}
+        default-value="${size}"
+        data-on:valuechange="$fontSize = evt.detail.value"
+        data-on:valuecommit__debounce.500ms="$fontSize = evt.detail.value; @post('/preferences/font-size')"
+        data-indicator:saving-font-size__root
+        data-attr:aria-busy="$savingFontSize ? 'true' : false"
+      >
+        <slider-control ${part(sl, "control")}>
+          <slider-track ${part(sl, "track")}>
+            <slider-indicator ${part(sl, "indicator")}></slider-indicator>
+            <slider-thumb ${part(sl, "thumb", { index: 0 })}>
+              <input ${part(sl, "thumb-input", { index: 0 })} aria-labelledby="font-size-label" />
+            </slider-thumb>
+          </slider-track>
+        </slider-control>
+      </r-slider>
+      <input
+        type="range"
+        name="fontSize"
+        min="${fontSizes.min}"
+        max="${fontSizes.max}"
+        step="1"
+        value="${size}"
+        aria-labelledby="font-size-label"
+        data-fallback-for="r-slider"
+      />
+      <output class="${s.muted}" data-text="$fontSize + ' px'">${size} px</output>
+    </div>
+  </div>`
+}
+
+function preferencesPanel() {
+  return html`<form method="post" action="/preferences" class="${s.card}">
+    <div class="${s.cardHeader}"><h2>Appearance</h2></div>
+    ${themeSelect(state.theme)}
+    ${fontSizeSlider(state.fontSize)}
+    <div class="${s.actions}" data-fallback-for="r-select">
+      <button type="submit" data-slot="button" data-variant="solid">Save</button>
+    </div>
+  </form>`
+}
+
+function notificationRow(key: NotificationKey, checked: boolean) {
+  const { label, hint } = notificationLabels[key]
+  const options = { id: `notify-${key}`, name: key, defaultChecked: checked }
+  const toggle = switchPrimitive(options)
+  // The native checkbox is the no-JS control; once r-switch binds, ui-sdk hides it and keeps it in sync.
+  const visibleInput = { style: undefined, "aria-hidden": undefined, tabindex: undefined }
+  return html`<label class="${s.settingRow}">
+    <span class="${s.settingText}">
+      <span>${label}</span>
+      <span class="${s.muted}">${hint}</span>
+    </span>
+    <r-switch
+      ${hostOptions(switchPrimitive, options)}
+      data-on:checkedchange="evt.detail.reason === 'imperative' || ($notifications.${key} = evt.detail.value, @post('/notifications'))"
+      data-indicator:saving-notify-${key}__root
+      data-attr:aria-busy="$savingNotify${key[0]!.toUpperCase() + key.slice(1)} ? 'true' : false"
+    >
+      <button ${part(toggle, "root")}><switch-thumb ${part(toggle, "thumb")}></switch-thumb></button>
+      <input ${part(toggle, "input", {}, visibleInput)} />
+    </r-switch>
+  </label>`
+}
+
+/** Saves on change: the choice shows at once and dims while the save runs. If the server rejects
+ * it, it sets the group back with an "imperative" change, which the listener doesn't save again.
+ * Without JS, the native radios post with the form. */
+function digestRadios() {
+  const options = { id: "digest", name: "digest", defaultValue: state.digest }
+  const r = radioGroup(options)
+  const visibleInput = { style: undefined, "aria-hidden": undefined, tabindex: undefined }
+  return html`<div class="${s.digest}">
+    <span class="${s.labelRow}">
+      <span data-slot="field-label" id="digest-label">Digest frequency</span>
+      ${infoTip("tip-digest", "About the digest", "How often we send the digest, when it's on.")}
+    </span>
+    <r-radio-group
+      ${hostOptions(radioGroup, options)}
+      aria-labelledby="digest-label"
+      class="${s.radios}"
+      data-on:valuechange="evt.detail.reason === 'imperative' || ($digest = evt.detail.value, @post('/notifications/digest'))"
+      data-indicator:saving-digest__root
+      data-attr:aria-busy="$savingDigest ? 'true' : false"
+    >
+      ${Object.entries(digestFrequencies).map(
+        ([value, label]) => html`<label class="${s.radioRow}">
+          <button ${part(r, "root", { value })}><radio-indicator ${part(r, "indicator", { value })}></radio-indicator></button>
+          <input ${part(r, "input", { value }, visibleInput)} />
+          ${label}
+        </label>`,
+      )}
+    </r-radio-group>
+  </div>`
+}
+
+function notificationsPanel() {
+  const keys = Object.keys(notificationLabels) as NotificationKey[]
+  return html`<form
+    method="post"
+    action="/notifications"
+    class="${s.card}"
+    data-signals__root="${JSON.stringify({ notifications: state.notifications, digest: state.digest })}"
+  >
+    <div class="${s.cardHeader}"><h2>Email notifications</h2></div>
+    <div>${keys.map((key) => notificationRow(key, state.notifications[key]))}</div>
+    ${digestRadios()}
+    <div class="${s.actions}" data-fallback-for="r-switch">
+      <button type="submit" data-slot="button" data-variant="solid">Save</button>
+    </div>
+  </form>`
+}
+
+const time = new Intl.DateTimeFormat("en", { timeStyle: "medium" })
+
+export function activityList() {
+  if (!state.activity.length) {
+    return html`<ol id="activity-list" class="${s.activity}"><li class="${s.muted}">No activity yet.</li></ol>`
+  }
+  return html`<ol id="activity-list" class="${s.activity}">
+    ${state.activity.map(
+      (entry) => html`<li>
+        <span>${entry.text}</span>
+        <time datetime="${entry.at.toISOString()}">${time.format(entry.at)}</time>
+      </li>`,
+    )}
+  </ol>`
+}
+
+/** A destructive action behind a confirmation. Without JS, the trigger links to a confirm page.
+ * With it, Confirm's action keeps the button pending until the server has cleared the history. */
+function clearActivity() {
+  const options = { id: "clear-activity" }
+  const a = alertDialog(options)
+  return html`<r-alert-dialog ${hostOptions(alertDialog, options)}>
+    <a href="/activity/clear" data-enhance data-variant="destructive" ${part(a, "trigger")}>Clear history</a>
+    <alert-dialog-backdrop ${part(a, "backdrop")}></alert-dialog-backdrop>
+    <alert-dialog-content ${part(a, "content")} class="${s.dialog}">
+      <h2 ${part(a, "title")}>Clear activity history?</h2>
+      <p ${part(a, "description")}>This removes every entry from your activity. It can't be undone.</p>
+      <div class="${s.actions}">
+        <button ${part(a, "close")}>Cancel</button>
+        <button
+          ${part(a, "close", { value: "confirm", action: true })}
+          data-variant="destructive"
+          data-on:action="evt.detail.waitUntil(@post('/activity/clear'))"
+        >Clear history</button>
+      </div>
+    </alert-dialog-content>
+  </r-alert-dialog>`
+}
+
+export function clearActivityPage() {
+  return html`<div class="${s.page}">
+    <div class="${s.heading}">
+      <h1>Clear activity history?</h1>
+      <p>This removes every entry from your activity. It can't be undone.</p>
+    </div>
+    <form method="post" action="/activity/clear" class="${s.actions}">
+      <a href="/?tab=activity" data-slot="button">Cancel</a>
+      <button type="submit" data-slot="button" data-variant="destructive">Clear history</button>
+    </form>
+  </div>`
+}
+
+function activityPanel(selected: boolean) {
+  return html`<div class="${s.card}">
+    <div class="${s.cardHeader}">
+      <h2>Recent activity</h2>
+      <span class="${s.loading}" data-show="$loadingActivity" style="display: none">Loading…</span>
+      ${clearActivity()}
+    </div>
+    ${selected ? activityList() : html`<ol id="activity-list" class="${s.activity}"></ol>`}
+  </div>`
+}
+
+export function settingsPage(tab: Tab) {
+  const options = { id: "settings-tabs", defaultValue: tab }
+  const t = tabsPrimitive(options)
+  const panel = (value: Tab, content: ReturnType<typeof html>) =>
+    html`<tabs-panel ${part(t, "panel", { value })} class="${s.panel}">${content}</tabs-panel>`
+  return html`<div class="${s.page}">
+    <div class="${s.heading}">
+      <h1>Settings</h1>
+      <p>Each section works without JavaScript, and saves in place when it's on.</p>
+    </div>
+    <r-tabs
+      ${hostOptions(tabsPrimitive, options)}
+      data-on:valuechange="history.replaceState(null, '', '?tab=' + evt.detail.value); evt.detail.value === 'activity' && @get('/activity')"
+      data-indicator:loading-activity__root
+    >
+      <tabs-list ${part(t, "list")} aria-label="Settings">
+        ${Object.entries(tabs).map(
+          ([value, label]) => html`<a href="/?tab=${value}" data-enhance ${part(t, "tab", { value })}>${label}</a>`,
+        )}
+        <tabs-indicator ${part(t, "indicator")}></tabs-indicator>
+      </tabs-list>
+      ${panel("profile", profilePanel())}
+      ${panel("preferences", preferencesPanel())}
+      ${panel("notifications", notificationsPanel())}
+      ${panel("activity", activityPanel(tab === "activity"))}
+    </r-tabs>
+  </div>`
+}

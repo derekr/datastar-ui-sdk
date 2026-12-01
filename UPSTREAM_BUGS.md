@@ -1,0 +1,54 @@
+# Upstream bugs
+
+Bugs found in the libraries this project depends on, to report later. Each entry has what's needed to file it. Nothing here has been filed yet.
+
+ui-sdk's agent skill asks that an issue is shown to the person before it's filed (`.agents/skills/ui-sdk/references/report-a-bug.md`); do the same for Datastar.
+
+Status: **confirmed** means reproduced outside this app; **suspected** means it may be intended, so check the docs or ask before filing.
+
+## Datastar (Rocket beta.3, Datastar v1.0.5)
+
+### `data-indicator` inside a Rocket host resets mid-request when a patch lands in the host
+
+- **Status:** confirmed. It reproduces with a bare `rocket('probe-host', { mode: 'light' })` element and no ui-sdk code.
+- **Where:** [starfederation/datastar](https://github.com/starfederation/datastar), `bundles/datastar-rocket.js` at tag `v1.0.5`.
+- **What happens:** an element inside a light-DOM Rocket host has `data-indicator:name__root` and starts a request. The indicator turns `true` on `started`. When the response's first `datastar-patch-elements` event morphs an element inside the same host, the indicator turns `false`, although the request keeps streaming until `finished`. Outside a Rocket host, the same markup stays `true` for the whole request.
+- **Likely cause:** the patch inside the host re-applies Datastar to the host's subtree. The indicator plugin's cleanup sets the signal to `false` and resets its counter, so `finished` has nothing left to undo. No attribute on the form changes.
+- **Repro:** on a page that loads `datastar-rocket.js`, with an endpoint `/export` that streams a `datastar-patch-elements` for `#export-result` and then several `datastar-patch-signals` events over a couple of seconds:
+
+  ```js
+  import { rocket, root } from "/datastar-rocket.js"
+
+  rocket("probe-host", { mode: "light" })
+  const host = document.createElement("probe-host")
+  host.innerHTML = `
+    <form id="probe" data-on:submit__prevent="@post('/export')" data-indicator:probe__root>
+      <p id="export-result"></p>
+      <button>go</button>
+    </form>`
+  document.body.append(host)
+  // Submit the form and watch root.probe: true at ~180 ms, false at ~195 ms, request ends ~2 s later.
+  ```
+
+- **Workaround here:** `POST /export` sends only signal patches until its last event. See "Rocket beta.3 indicator bug" in `AGENTS.md`.
+
+## ui-sdk (`@ui-sdk/core` 0.1.0-beta.23)
+
+### `schemaOf(slider)` leaves out `value` and `defaultValue`
+
+- **Status:** suspected. It may be intentional, since a slider's value can be a number or an array of numbers.
+- **What happens:** `schemaOf(slider).options` lists `min`, `max`, `step`, `name` and others, but not `value` or `defaultValue`. Both are accepted at runtime (`slider({ defaultValue: 16 })` works). A renderer that builds its attribute list from the schema, like this project's Rocket adapter, never reads them.
+- **Repro:** `import { slider } from "@ui-sdk/core/slider"` and `import { schemaOf } from "@ui-sdk/core/renderer"`, then `Object.keys(schemaOf(slider).options).includes("defaultValue") // false`.
+- **Workaround here:** the `values` hook for `r-slider` in `public/components.js`.
+
+### `schemaOf(combobox)` and `schemaOf(select)` give `value`/`defaultValue` the kind `"string"`, even with `multiple`
+
+- **Status:** suspected. The kind describes the attribute, and `@ui-sdk/web` splits comma lists itself.
+- **What happens:** with `multiple`, the value is an array, but the schema kind is `"string"`, so a schema-driven renderer passes `"a,b"` as one string.
+- **Workaround here:** the `values` hook for `r-combobox` in `public/components.js` splits `default-value` on commas.
+
+### Command's `filter` option isn't in `schemaOf(command).options`
+
+- **Status:** suspected. `@ui-sdk/web` adds it as a property and an attribute, so it may be meant as renderer-level.
+- **What happens:** `command({ filter: false })` works, keeping a server's results and order, but the option isn't in the schema. A schema-driven renderer can't discover it.
+- **Workaround here:** the `values` hook for `r-command` in `public/components.js`.

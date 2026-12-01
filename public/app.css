@@ -1,0 +1,99 @@
+@layer ui-sdk;
+
+/* What ui-sdk's web components inject at runtime, which the Rocket adapter doesn't:
+   a part that isn't shown stays hidden whatever display a class gives it. */
+@layer ui-sdk {
+  :where([data-slot][hidden]:not([hidden="until-found"])) {
+    display: none !important;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font-family: var(--ui-font-sans);
+  --app-font-size: 14px;
+  --ui-font-size: calc(var(--app-font-size) * 0.93);
+  font-size: var(--app-font-size);
+  line-height: var(--ui-line-height);
+}
+
+:root {
+  --ui-radius: 0.5rem;
+}
+
+[data-fallback-for][hidden] {
+  display: none;
+}
+
+/* Undefined custom elements are styling hooks; r-* elements are Rocket hosts that add behavior.
+   Their display defaults sit in the ui-sdk layer at zero specificity, like ui-sdk's own, so
+   web.css's part layouts (flex items, toast rows) still win. */
+@layer ui-sdk {
+  :where(r-tabs, r-toasts, r-command, r-combobox, r-progress, progress-track, progress-indicator, tooltip-content, combobox-content, combobox-list, combobox-item, combobox-empty, radio-indicator, tabs-panel, switch-thumb, dialog-content, dialog-backdrop, alert-dialog-content, alert-dialog-backdrop, select-label, select-content, select-item, toast-item, toast-title, toast-description, menu-content, menu-separator, command-list, command-item, command-empty, slider-control, slider-track, slider-indicator, slider-thumb) {
+    display: block;
+  }
+
+  :where(tabs-list) {
+    display: flex;
+    position: relative;
+  }
+
+  /* A menu item can be a submit button inside a form; reset the browser's button look. */
+  :where(menu-content form) {
+    display: contents;
+  }
+
+  :where(button[data-slot="menu-item"]) {
+    appearance: none;
+    inline-size: 100%;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+
+  :where(r-switch, r-dialog, r-alert-dialog, r-menu, r-tooltip) {
+    display: inline-flex;
+  }
+
+  :where(r-select) {
+    display: inline-flex;
+    flex-direction: column;
+    gap: calc(var(--ui-spacing) * 1.5);
+  }
+}
+
+/* Without their Rocket elements, the server's native controls stand in. */
+r-switch:not(:defined) > [data-slot="switch"],
+r-radio-group:not(:defined) [data-slot="radio"],
+r-select:not(:defined),
+r-slider:not(:defined),
+r-combobox:not(:defined) {
+  display: none;
+}
+
+app-flash:not(:defined) {
+  display: block;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-background);
+  box-shadow: var(--ui-shadow);
+}
+
+a[data-slot],
+[data-slot="tabs-tab"] {
+  text-decoration: none;
+}
+
+/* A control saving on change shows its new state at once, dimmed until the server answers. */
+[data-ui-host] {
+  transition: opacity 150ms;
+}
+
+[data-ui-host][aria-busy="true"] {
+  opacity: 0.55;
+}

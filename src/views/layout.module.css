@@ -1,0 +1,21 @@
+.shell {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+.main {
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: calc(var(--ui-spacing) * 8) calc(var(--ui-spacing) * 4);
+  box-sizing: border-box;
+}
+
+.flashes {
+  position: fixed;
+  inset-block-end: calc(var(--ui-spacing) * 4);
+  inset-inline-end: calc(var(--ui-spacing) * 4);
+  display: grid;
+  gap: calc(var(--ui-spacing) * 2);
+}

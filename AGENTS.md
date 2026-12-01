@@ -1,0 +1,61 @@
+# AGENTS.md
+
+## Stack
+
+- Node + [Hono](https://hono.dev), run with `tsx`. `npm run dev` watches `src/**` (including CSS modules); `npm start` runs once.
+- TypeScript 7.1 (pinned nightly; 7.1 isn't released yet). `npm run typecheck` runs `tsc --noEmit --runExternalCode`, which `typed-css-modules-mapper` needs.
+- [Datastar](https://data-star.dev) v1.0.5 with [Rocket](https://data-star.dev/reference/rocket) (beta.3), loaded as `public/vendor/datastar-rocket.js`. The server streams SSE with `@starfederation/datastar-sdk/web`.
+- [ui-sdk](https://ui-sdk.dev) core primitives, rendered on the server and given behavior by Rocket elements. The page loads no ui-sdk web components.
+
+## Vendored browser code
+
+Nothing loads from a CDN; everything is served from `public/vendor/`.
+
+- `public/vendor/ui-sdk.css` is `@ui-sdk/core`'s `web.css`, the default look, keyed by `data-slot`. `npm run vendor` copies it.
+- `public/vendor/datastar-rocket.js` (and its `.d.ts`) is `bundles/datastar-rocket.js` from the Datastar v1.0.5 GitHub tag. npm doesn't publish the v1 client.
+- `public/vendor/ui-sdk-core.js` is built from `@ui-sdk/core` by `scripts/vendor-ui-core.mjs` (part of `npm run vendor`). It holds the primitives the Rocket components use, plus the renderer functions the adapter needs. Add a primitive's export there before using it.
+- Keep `@ui-sdk/core` and `@ui-sdk/web` pinned to the same exact version. `@ui-sdk/web` is installed only for its per-component docs in `node_modules/@ui-sdk/web/docs/components/`. After a bump, run `npm run vendor`.
+
+## ui-sdk on Rocket
+
+Split the work three ways:
+
+- **The server owns the markup.** Views create the primitive's instance in Node, like `tabs({ id, defaultValue })`. They render each part with `part(instance, slot, props)` from `src/ui/ssr.ts` and the host with `hostOptions(primitive, options)`. ui-sdk core computes the roles, ids, `aria-*`, `data-slot` and state attributes, so the first paint is correct without JS.
+- **Undefined custom elements are styling hooks.** Examples: `tabs-list`, `tabs-panel`, `switch-thumb`. They're never defined.
+- **Rocket elements add behavior.** `rocketPrimitive(tag, primitive)` in `public/rocket-ui.js` registers them; `public/components.js` lists them. They have no `render`. They read options from the host's attributes, bind ui-sdk behavior to the server's `[data-ui-part]` elements, and fire ui-sdk callbacks as host events (`valuechange`, `checkedchange`), which Datastar handles with `data-on:*`. The `mirror` option copies state into Rocket-local `$$` signals.
+- **Host markers.** `hostOptions` writes `data-ui-host` on each host, and a part binds to the nearest marked host above it. That keeps nested components apart (a Combobox inside a Dialog both have `content` parts) whatever order the elements define in.
+- **Keep ids in sync.** The host `id` and the server instance's `id` must match, so generated ids agree on both sides.
+- **Truly client-only UI still gets its markup from the server.** The toast list is the one case on this page. The server sends a `<template>` inside `<r-toasts>`, and `public/components.js` clones it per queued toast. The adapter binds parts that appear later, so the clones work like server markup. Rocket's `render` isn't used: its morph would strip the attributes ui-sdk writes live.
+- **Action events.** Action-kind callbacks fire cancelable events on the host (`onAction` → `action`); action-kind part props, written as a bare `data-ui-action` (or `data-ui-on-select`), fire on the part. A listener can hand over a promise with `detail.waitUntil(...)`, and the part stays pending until it settles. With Datastar, `data-on:action="evt.detail.waitUntil(@post('/…'))"`.
+- **Renderer-only props.** Some slots take props that ui-sdk's own renderers pass, like Command's `empty` part, which needs `stash: true` to show its message only when nothing matches. Check the slot's schema (`schemaOf`) when a part misbehaves.
+- **Options outside the schema.** Slider's `defaultValue` and Command's `filter` aren't in the options schema; `public/components.js` passes them with the `values` hook.
+- **Server results.** The command palette's list is replaced whole by `GET /search` (patch mode `replace`), and the adapter binds the new items. The server decides what a command does by driving component apis (`api.select`, `api.setValue`, `api.open`), so each component's own events and saves run.
+- **Inherited props.** A part prop marked `from` in the primitive's schema, like a toast title's `id`, is read from the enclosing part. Otherwise write it as `data-ui-<prop>`.
+- **Display defaults.** Give styling elements and hosts their display inside `@layer ui-sdk` with `:where()` (see `public/app.css`). Unlayered rules override web.css's part layouts.
+- **Use `__root` on signal attributes inside a Rocket host** (`data-signals__root`, `data-indicator:name__root`) when they should stay page-level. Otherwise Rocket scopes them to the component.
+- **Unstable dependency.** The adapter and `src/ui/ssr.ts` use `@ui-sdk/core/renderer`, which ui-sdk documents as internal and liable to change in any release. Keep `@ui-sdk/core` pinned exactly, and re-test both after any bump.
+
+## CSS modules
+
+- Put view styles in `src/views/*.module.css` and import them from TypeScript: `import s from "./x.module.css"`.
+- Types come from `typed-css-modules-mapper` (the `contentMappers` entry in `tsconfig.json`). No `localsConvention` is set, so write class names in camelCase.
+- At runtime, `src/css-modules/register.ts` (loaded with `--import`) compiles them with lightningcss into scoped class names. The CSS is collected in `src/css-modules/registry.ts` and served at `/styles.css`.
+- `composes` from another file isn't supported at runtime.
+
+## Conventions
+
+- **Quote interpolated attributes.** hono's `html` doesn't add quotes, so always write `attr="${value}"`. Without quotes, `value=${name}` breaks on spaces.
+- **Every feature works without JavaScript.** Write plain forms that POST and redirect back with `?flash=`. Datastar requests (`Datastar-Request: true`) get SSE responses instead.
+- **Fallbacks for custom controls.** A native control marked `data-fallback-for="r-select"` (or another tag) stands in for that component until it's defined. Then `public/app.js` hides and disables it. The switch needs none: its own `input` part is the native checkbox.
+- **Link triggers.** `a[data-enhance]` is a navigation fallback for a tab or dialog trigger. Once the Rocket host around it is defined, `public/app.js` keeps plain clicks on the page.
+- **Server messages.** Send `<app-flash>` elements. Without JS they show inline; with JS they become ui-sdk toasts.
+- **Plain elements with `data-slot` need no script.** Form fields and buttons are native elements with `data-slot` (`field`, `field-label`, `input`, `button`, …), so web.css styles them.
+- **Show it now, dim while saving.** A control that saves on change shows the person's change at once, then dims until the server answers. Its host gets `data-indicator:saving-x__root` and `data-attr:aria-busy="$savingX ? 'true' : false"`, and `public/app.css` dims a busy host. The server confirms with a toast. If it rejects the value, it sets the control back with `api.setValue(saved, { reason: "imperative" })` (`setQuietly` in `src/server.ts`) and sends an error toast. Change listeners skip `imperative` changes, so neither a revert nor a server-driven update is saved again: `data-on:valuechange="evt.detail.reason === 'imperative' || (…, @post('/…'))"`. Form fields that save with a Save button are local edits and need none of this.
+- **Busy attributes.** Datastar's `data-attr` writes `true` as an empty attribute, which ARIA reads as false. Write `data-attr:aria-busy="$saving ? 'true' : false"`.
+- **Rocket beta.3 indicator bug.** A server patch that lands inside a Rocket host resets every `data-indicator` in that host while its request is still running. Don't patch DOM inside a host until a request's last event, or drive the busy state from a signal the server clears. The export stream (`POST /export`) patches only signals until it finishes.
+- **Upstream bugs.** Record bugs found in Datastar, Rocket or ui-sdk in `UPSTREAM_BUGS.md`, with a repro and the workaround used here, so they can be filed later. Don't file them without asking.
+- **Leave component parts alone in SSE patches.** Patch your own elements (`#profile-card`, `#activity-list`, `#flashes`). Drive component state through signals and the host's `api`, like `data-effect="$editOpen || el.api?.close()"` on `<r-dialog>`.
+
+## ui-sdk
+
+Before using ui-sdk, follow the ui-sdk skill if it's installed (`.agents/skills/ui-sdk`), and read https://ui-sdk.dev/web.md. The docs for the installed version are in `node_modules/@ui-sdk/web/docs/` and `node_modules/@ui-sdk/core/docs/`. The component pages describe each primitive's slots, options and data attributes, which carry over to the Rocket elements.
