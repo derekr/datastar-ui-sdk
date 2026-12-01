@@ -1,20 +1,29 @@
 import { html } from "hono/html"
 import {
+  densities,
   digestFrequencies,
   fontSizes,
+  signOutMinutes,
+  statusMaxLength,
   interests,
   notificationLabels,
   state,
   themes,
   type NotificationKey,
+  type Density,
   type Profile,
   type Theme,
 } from "../state.ts"
 import { alertDialog } from "@ui-sdk/core/alert-dialog"
+import { checkbox } from "@ui-sdk/core/checkbox"
+import { collapsible } from "@ui-sdk/core/collapsible"
 import { combobox } from "@ui-sdk/core/combobox"
 import { dialog } from "@ui-sdk/core/dialog"
+import { numberInput } from "@ui-sdk/core/number-input"
+import { popover } from "@ui-sdk/core/popover"
 import { progress } from "@ui-sdk/core/progress"
 import { radioGroup } from "@ui-sdk/core/radio"
+import { segmentedControl } from "@ui-sdk/core/segmented-control"
 import { select } from "@ui-sdk/core/select"
 import { slider } from "@ui-sdk/core/slider"
 import { switchPrimitive } from "@ui-sdk/core/switch"
@@ -44,12 +53,13 @@ function initials(name: string) {
     .join("")
 }
 
-export function profileCard(profile: Profile) {
+export function profileCard(profile: Profile, status = state.status) {
   return html`<div id="profile-card" class="${s.profile}">
     <span class="${s.avatar}" aria-hidden="true">${initials(profile.name)}</span>
     <div>
       <p class="${s.name}">${profile.name}</p>
-      <p class="${s.muted}">${profile.email}</p>
+      ${status ? html`<p class="${s.status}" data-profile-status>${status}</p>` : ""}
+      <p class="${s.muted}">${profile.email}${profile.showEmail ? "" : html` · <span data-email-hidden>hidden from others</span>`}</p>
       <p>${profile.bio}</p>
       ${profile.interests.length
         ? html`<ul class="${s.tags}" aria-label="Interests">
@@ -113,6 +123,23 @@ function interestsField(chosen: string[]) {
   </div>`
 }
 
+/** A checkbox whose own native input is the no-JS control; it saves with the form. */
+function showEmailField(checked: boolean) {
+  const options = { id: "show-email", name: "showEmail" }
+  const c = checkbox({ ...options, defaultChecked: checked })
+  const visibleInput = { style: undefined, "aria-hidden": undefined, tabindex: undefined }
+  return html`<label class="${s.checkRow}">
+    <r-checkbox ${hostOptions(checkbox, options)} ${checked ? "default-checked" : ""}>
+      <button ${part(c, "root")}><checkbox-indicator ${part(c, "indicator")}></checkbox-indicator></button>
+      <input ${part(c, "input", {}, visibleInput)} />
+    </r-checkbox>
+    <span class="${s.settingText}">
+      <span>Show my email on my profile</span>
+      <span class="${s.muted}">Others see it next to your name.</span>
+    </span>
+  </label>`
+}
+
 type FormErrors = Partial<Record<keyof Profile, string>>
 
 export function editProfilePage(profile: Profile, errors: FormErrors = {}) {
@@ -156,6 +183,7 @@ export function profileForm(profile: Profile, inDialog: DialogInstance | null, e
     </div>
     ${interestsField(profile.interests)}
     ${error("interests")}
+    ${showEmailField(profile.showEmail)}
     <div class="${s.actions}">
       ${inDialog
         ? html`<button ${part(inDialog, "close")}>Cancel</button>`
@@ -173,6 +201,8 @@ function profilePanel() {
   return html`<div class="${s.stack}"><div class="${s.card}">
     <div class="${s.cardHeader}">
       <h2>Profile</h2>
+      <div class="${s.headerActions}">
+      ${statusPopover(state.status)}
       <r-dialog
         ${hostOptions(dialog, options)}
         data-on:openchange="$editOpen = evt.detail.value"
@@ -186,10 +216,62 @@ function profilePanel() {
           ${profileForm(state.profile, d)}
         </dialog-content>
       </r-dialog>
+      </div>
     </div>
     ${profileCard(state.profile)}
   </div>
   ${exportCard()}</div>`
+}
+
+/** The status form, in the popover and on the /profile/status page. */
+export function statusForm(status: string, inPopover: ReturnType<typeof popover> | null) {
+  return html`<form
+    method="post"
+    action="/profile/status"
+    class="${s.form}"
+    data-on:submit__prevent="@post('/profile/status', {contentType: 'form'})"
+    data-indicator:saving-status__root
+  >
+    <div data-slot="field">
+      <label data-slot="field-label" for="${inPopover ? "status-input" : "status-page-input"}">Status</label>
+      <input data-slot="input" id="${inPopover ? "status-input" : "status-page-input"}" name="status" value="${status}" maxlength="${statusMaxLength}" placeholder="What are you working on?" />
+      <p data-slot="field-description">Leave it empty to clear it.</p>
+    </div>
+    <div class="${s.actions}">
+      ${inPopover
+        ? html`<button ${part(inPopover, "close")}>Cancel</button>`
+        : html`<a href="/?tab=profile" data-slot="button">Cancel</a>`}
+      <button type="submit" data-slot="button" data-variant="solid" data-attr:aria-busy="$savingStatus ? 'true' : false">Save</button>
+    </div>
+  </form>`
+}
+
+/** A short status in a popover. Without JS, the trigger links to a page with the same form.
+ * The server closes it after a save by patching $statusOpen to false. */
+function statusPopover(status: string) {
+  const options = { id: "status" }
+  const p = popover(options)
+  return html`<r-popover
+    ${hostOptions(popover, options)}
+    data-on:openchange="$statusOpen = evt.detail.value"
+    data-effect="$statusOpen || el.api?.close()"
+  >
+    <a href="/profile/status" data-enhance ${part(p, "trigger")}>Set status</a>
+    <popover-content ${part(p, "content", { side: "bottom", align: "end", sideOffset: 6 })} class="${s.popover}">
+      <h3 ${part(p, "title")}>Set your status</h3>
+      ${statusForm(status, p)}
+    </popover-content>
+  </r-popover>`
+}
+
+export function statusPage(status: string) {
+  return html`<div class="${s.page}">
+    <div class="${s.heading}">
+      <h1>Set your status</h1>
+      <p>It shows under your name on your profile.</p>
+    </div>
+    <div class="${s.card}">${statusForm(status, null)}</div>
+  </div>`
 }
 
 /** A server job whose progress streams in: the server patches $exportProgress, and data-attr
@@ -300,11 +382,68 @@ function fontSizeSlider(size: number) {
   </div>`
 }
 
+/** Saves on change, like the theme. Without JS, its own native radios post with the form. */
+function densityControl(density: Density) {
+  const options = { id: "density", name: "density", defaultValue: density }
+  const sc = segmentedControl(options)
+  const visibleInput = { style: undefined, "aria-hidden": undefined, tabindex: undefined }
+  return html`<div class="${s.selectField}">
+    <span data-slot="field-label" id="density-label">Density</span>
+    <r-segmented-control
+      ${hostOptions(segmentedControl, options)}
+      aria-labelledby="density-label"
+      data-on:valuechange="evt.detail.reason === 'imperative' || ($density = evt.detail.value, @post('/preferences/density'))"
+      data-indicator:saving-density__root
+      data-attr:aria-busy="$savingDensity ? 'true' : false"
+    >
+      <segmented-control-indicator ${part(sc, "indicator")}></segmented-control-indicator>
+      ${Object.entries(densities).map(
+        ([value, label]) => html`<button ${part(sc, "item", { value })}>${label}</button>
+          <label class="${s.segmentFallback}"><input ${part(sc, "input", { value }, visibleInput)} /> ${label}</label>`,
+      )}
+    </r-segmented-control>
+  </div>`
+}
+
+/** Advanced settings behind a collapsible. The number input saves when a change is committed
+ * (Enter, blur, or letting go of a step button). Without JS, the panel shows and the control is a
+ * native number field that posts with the form. */
+function advancedSettings(minutes: number) {
+  const c = collapsible({ id: "advanced" })
+  const options = { id: "sign-out-after", min: signOutMinutes.min, max: signOutMinutes.max, step: signOutMinutes.step, largeStep: 30 }
+  const n = numberInput({ ...options, defaultValue: minutes })
+  const nativeControl = { type: "number", name: "signOutAfter", min: String(options.min), max: String(options.max), step: String(options.step) }
+  return html`<r-collapsible ${hostOptions(collapsible, { id: "advanced" })} class="${s.advanced}">
+    <button ${part(c, "trigger")}>Advanced</button>
+    <collapsible-panel ${part(c, "panel")}>
+      <div class="${s.selectField}">
+        <label data-slot="field-label" for="sign-out-after-control">Sign out after (minutes)</label>
+        <r-number-input
+          ${hostOptions(numberInput, options)}
+          default-value="${minutes}"
+          data-on:valuecommit="evt.detail.reason === 'imperative' || evt.detail.value === null || ($signOutAfter = evt.detail.value, @post('/preferences/sign-out'))"
+          data-indicator:saving-sign-out__root
+          data-attr:aria-busy="$savingSignOut ? 'true' : false"
+        >
+          <number-input-group ${part(n, "group")}>
+            <button ${part(n, "decrement")} aria-label="Decrease"></button>
+            <input ${part(n, "control", {}, nativeControl)} aria-describedby="sign-out-after-hint" />
+            <button ${part(n, "increment")} aria-label="Increase"></button>
+          </number-input-group>
+        </r-number-input>
+        <p class="${s.muted}" id="sign-out-after-hint">Between ${signOutMinutes.min} and ${signOutMinutes.max}, in steps of ${signOutMinutes.step}.</p>
+      </div>
+    </collapsible-panel>
+  </r-collapsible>`
+}
+
 function preferencesPanel() {
   return html`<form method="post" action="/preferences" class="${s.card}">
     <div class="${s.cardHeader}"><h2>Appearance</h2></div>
     ${themeSelect(state.theme)}
     ${fontSizeSlider(state.fontSize)}
+    ${densityControl(state.density)}
+    ${advancedSettings(state.signOutAfter)}
     <div class="${s.actions}" data-fallback-for="r-select">
       <button type="submit" data-slot="button" data-variant="solid">Save</button>
     </div>

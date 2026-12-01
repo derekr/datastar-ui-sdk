@@ -1,12 +1,19 @@
 import { rocketPrimitive } from "/public/rocket-ui.js"
 import {
+  accordion,
   alertDialog,
+  checkbox,
+  collapsible,
   combobox,
   command,
   dialog,
+  drawer,
   menu,
+  numberInput,
+  popover,
   progress,
   radioGroup,
+  segmentedControl,
   select,
   slider,
   switchPrimitive,
@@ -32,6 +39,21 @@ rocketPrimitive("r-slider", slider, {
 })
 rocketPrimitive("r-progress", progress)
 rocketPrimitive("r-radio-group", radioGroup, { hostSlot: "group" })
+rocketPrimitive("r-segmented-control", segmentedControl)
+rocketPrimitive("r-popover", popover)
+rocketPrimitive("r-drawer", drawer)
+rocketPrimitive("r-collapsible", collapsible)
+// The open items are a list option, which the attribute codecs don't cover.
+rocketPrimitive("r-accordion", accordion, {
+  values: (host) => ({ defaultValue: (host.getAttribute("default-value") ?? "").split(",").filter(Boolean) }),
+})
+// Neither defaultChecked nor defaultValue is in these primitives' option schemas.
+rocketPrimitive("r-checkbox", checkbox, {
+  values: (host) => ({ defaultChecked: host.hasAttribute("default-checked") }),
+})
+rocketPrimitive("r-number-input", numberInput, {
+  values: (host) => (host.hasAttribute("default-value") ? { defaultValue: Number(host.getAttribute("default-value")) } : {}),
+})
 
 // The server writes a title for browsers without JS; once bound, the tooltip replaces it.
 rocketPrimitive("r-tooltip", tooltip, {

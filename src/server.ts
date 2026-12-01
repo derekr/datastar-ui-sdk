@@ -4,14 +4,19 @@ import { ServerSentEventGenerator as SSE } from "@starfederation/datastar-sdk/we
 import { Hono, type Context } from "hono"
 import { stylesheet } from "./css-modules/registry.ts"
 import {
+  densities,
   digestFrequencies,
+  isDensity,
   isDigestFrequency,
   isNotificationKey,
   isTheme,
   logActivity,
   notificationLabels,
   parseFontSize,
+  parseSignOutAfter,
   resetState,
+  signOutMinutes,
+  statusMaxLength,
   state,
   themes,
   validateProfile,
@@ -19,7 +24,17 @@ import {
 } from "./state.ts"
 import { commandList, commands, searchCommands, searchPage } from "./views/chrome.ts"
 import { flash, layout } from "./views/layout.ts"
-import { activityList, clearActivityPage, editProfilePage, isTab, profileCard, settingsPage, type Tab } from "./views/settings.ts"
+import { helpPage } from "./views/help.ts"
+import {
+  activityList,
+  clearActivityPage,
+  editProfilePage,
+  isTab,
+  profileCard,
+  settingsPage,
+  statusPage,
+  type Tab,
+} from "./views/settings.ts"
 
 const app = new Hono()
 
@@ -49,6 +64,7 @@ const setQuietly = (id: string, method: "setValue" | "setChecked", value: unknow
 
 const flashes = {
   profile: "Profile saved",
+  status: "Status updated",
   preferences: "Preferences saved",
   notifications: "Notifications saved",
   "activity-cleared": "Activity history cleared",
@@ -68,7 +84,7 @@ app.get("/", (c) => {
       {
         title: "Settings",
         theme: state.theme,
-        signals: { editOpen: false },
+        signals: { editOpen: false, statusOpen: false },
         flash: flashKey && flashKey in flashes ? flash(flashes[flashKey as FlashKey]) : "",
       },
       settingsPage(isTab(tab) ? tab : "profile"),
@@ -110,10 +126,12 @@ app.post("/profile", async (c) => {
 
 app.post("/preferences", async (c) => {
   if (!isDatastar(c)) {
-    const { theme, fontSize } = await c.req.parseBody()
+    const { theme, fontSize, density, signOutAfter } = await c.req.parseBody()
     if (isTheme(theme)) state.theme = theme
     state.fontSize = parseFontSize(fontSize) ?? state.fontSize
-    logActivity(`Appearance set to ${themes[state.theme]}, ${state.fontSize} px`)
+    if (isDensity(density)) state.density = density
+    state.signOutAfter = parseSignOutAfter(signOutAfter) ?? state.signOutAfter
+    logActivity(`Appearance set to ${themes[state.theme]}, ${state.fontSize} px, ${densities[state.density].toLowerCase()}`)
     return redirectWithFlash(c, "preferences", "preferences")
   }
   const read = await SSE.readSignals(c.req.raw)
@@ -148,6 +166,69 @@ app.post("/preferences/font-size", async (c) => {
     sse.patchElements(String(flash(`Text size set to ${size} px`)), { selector: "#flashes", mode: "append" })
   })
 })
+
+app.post("/preferences/density", async (c) => {
+  const read = await SSE.readSignals(c.req.raw)
+  const density = read.success ? read.signals.density : undefined
+  return SSE.stream(async (sse) => {
+    await latency()
+    if (!isDensity(density)) {
+      sse.patchSignals(JSON.stringify({ density: state.density }))
+      sse.executeScript(setQuietly("density", "setValue", state.density))
+      sse.patchElements(String(flash("Pick compact, comfortable or spacious", "error")), { selector: "#flashes", mode: "append" })
+      return
+    }
+    state.density = density
+    logActivity(`Density set to ${densities[density].toLowerCase()}`)
+    sse.patchElements(String(flash(`Density set to ${densities[density].toLowerCase()}`)), { selector: "#flashes", mode: "append" })
+  })
+})
+
+app.post("/preferences/sign-out", async (c) => {
+  const read = await SSE.readSignals(c.req.raw)
+  const minutes = parseSignOutAfter(read.success ? read.signals.signOutAfter : undefined)
+  return SSE.stream(async (sse) => {
+    await latency()
+    if (minutes === undefined) {
+      const { min, max, step } = signOutMinutes
+      sse.patchSignals(JSON.stringify({ signOutAfter: state.signOutAfter }))
+      sse.executeScript(setQuietly("sign-out-after", "setValue", state.signOutAfter))
+      sse.patchElements(String(flash(`Pick ${min} to ${max} minutes, in steps of ${step}`, "error")), { selector: "#flashes", mode: "append" })
+      return
+    }
+    state.signOutAfter = minutes
+    logActivity(`Sign out after ${minutes} minutes`)
+    sse.patchElements(String(flash(`Signs out after ${minutes} minutes`)), { selector: "#flashes", mode: "append" })
+  })
+})
+
+app.get("/profile/status", (c) =>
+  c.html(layout({ title: "Set your status", theme: state.theme }, statusPage(state.status))),
+)
+
+app.post("/profile/status", async (c) => {
+  const status = String((await c.req.parseBody()).status ?? "").trim()
+  const valid = status.length <= statusMaxLength
+  if (valid) {
+    state.status = status
+    logActivity(status ? `Status set to “${status}”` : "Status cleared")
+  }
+  if (!isDatastar(c)) {
+    if (!valid) return c.html(layout({ title: "Set your status", theme: state.theme }, statusPage(status)), 422)
+    return redirectWithFlash(c, "profile", "status")
+  }
+  return SSE.stream(async (sse) => {
+    if (!valid) {
+      sse.patchElements(String(flash(`Keep it under ${statusMaxLength} characters`, "error")), { selector: "#flashes", mode: "append" })
+      return
+    }
+    sse.patchElements(String(await profileCard(state.profile)))
+    sse.patchSignals(JSON.stringify({ statusOpen: false }))
+    sse.patchElements(String(flash(status ? flashes.status : "Status cleared")), { selector: "#flashes", mode: "append" })
+  })
+})
+
+app.get("/help", (c) => c.html(layout({ title: "Help", theme: state.theme }, helpPage())))
 
 app.post("/notifications", async (c) => {
   const keys = Object.keys(notificationLabels) as NotificationKey[]
@@ -194,7 +275,7 @@ app.post("/notifications/digest", async (c) => {
 })
 
 const exportFile = () =>
-  JSON.stringify({ exportedAt: new Date().toISOString(), profile: state.profile, theme: state.theme, fontSize: state.fontSize, notifications: state.notifications, digest: state.digest, activity: state.activity }, null, 2)
+  JSON.stringify({ exportedAt: new Date().toISOString(), profile: state.profile, theme: state.theme, fontSize: state.fontSize, density: state.density, signOutAfter: state.signOutAfter, status: state.status, notifications: state.notifications, digest: state.digest, activity: state.activity }, null, 2)
 
 app.get("/export/download", (c) =>
   c.body(exportFile(), 200, {

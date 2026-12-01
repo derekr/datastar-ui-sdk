@@ -41,6 +41,19 @@ Status: **confirmed** means reproduced outside this app; **suspected** means it 
 - **Repro:** `import { slider } from "@ui-sdk/core/slider"` and `import { schemaOf } from "@ui-sdk/core/renderer"`, then `Object.keys(schemaOf(slider).options).includes("defaultValue") // false`.
 - **Workaround here:** the `values` hook for `r-slider` in `public/components.js`.
 
+### `schemaOf(checkbox)` leaves out `checked` and `defaultChecked`
+
+- **Status:** suspected. `schemaOf(switchPrimitive)` lists both, so this looks like an omission.
+- **What happens:** `schemaOf(checkbox).options` has `name`, `value`, `required` and others, but not `checked` or `defaultChecked`. `checkbox({ defaultChecked: true })` works at runtime, but a schema-driven renderer never reads them.
+- **Repro:** `Object.keys(schemaOf(checkbox).options).includes("defaultChecked") // false`, while the same check on `switchPrimitive` is `true`.
+- **Workaround here:** the `values` hook for `r-checkbox` in `public/components.js` reads `default-checked`.
+
+### `schemaOf(numberInput)` leaves out `value` and `defaultValue`
+
+- **Status:** suspected, like the slider's. The value can be `null`.
+- **What happens:** `schemaOf(numberInput).options` lists `min`, `max`, `step` and `name`, but not `value` or `defaultValue`. `numberInput({ defaultValue: 30 })` works at runtime.
+- **Workaround here:** the `values` hook for `r-number-input` in `public/components.js` reads `default-value`.
+
 ### `schemaOf(combobox)` and `schemaOf(select)` give `value`/`defaultValue` the kind `"string"`, even with `multiple`
 
 - **Status:** suspected. The kind describes the attribute, and `@ui-sdk/web` splits comma lists itself.

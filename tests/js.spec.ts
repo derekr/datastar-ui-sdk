@@ -225,3 +225,172 @@ test("tooltip opens on hover, replaces the title, and closes on Escape", async (
   await page.keyboard.press("Escape")
   await expect(page.locator("#tip-digest tooltip-content")).toBeHidden()
 })
+
+test.describe("density segmented control", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/?tab=preferences")
+  })
+
+  test("applies at once, moves with arrow keys, dims while saving, and persists", async ({ page }) => {
+    const host = page.locator("#density")
+    for (const label of await host.locator("label").all()) await expect(label).toBeHidden()
+    await host.locator("[data-ui-part=item][data-ui-value=compact]").click()
+    await expect(page.locator("body")).toHaveAttribute("data-density", "compact")
+    await expect(host).toHaveAttribute("aria-busy", "true")
+    await expect(page.locator(toastList)).toContainText(["Density set to compact"])
+    await expect(host).not.toHaveAttribute("aria-busy", "true")
+
+    await page.keyboard.press("ArrowRight")
+    await expect(host.locator("[data-ui-part=item][data-ui-value=comfortable]")).toBeFocused()
+    await expect(host.locator("[data-ui-part=item][data-ui-value=comfortable]")).toHaveAttribute("aria-checked", "true")
+    await expect(page.locator(toastList)).toContainText(["Density set to comfortable"])
+
+    await page.reload()
+    await expect(page.locator("body")).toHaveAttribute("data-density", "comfortable")
+  })
+
+  test("goes back to the saved value when the server rejects it, without saving again", async ({ page }) => {
+    const posts: string[] = []
+    await page.route("**/preferences/density", (route) => {
+      posts.push(route.request().postData() ?? "")
+      return route.continue({ postData: route.request().postData()!.replace('"density":"spacious"', '"density":"huge"') })
+    })
+    const host = page.locator("#density")
+    await host.locator("[data-ui-part=item][data-ui-value=spacious]").click()
+    await expect(page.locator(toastList)).toContainText(["Pick compact, comfortable or spacious"])
+    await expect(host.locator("[data-ui-part=item][data-ui-value=comfortable]")).toHaveAttribute("aria-checked", "true")
+    await expect(page.locator("body")).toHaveAttribute("data-density", "comfortable")
+    expect(posts).toHaveLength(1)
+  })
+})
+
+test.describe("advanced settings", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/?tab=preferences")
+  })
+
+  test("the collapsible opens and closes its panel", async ({ page }) => {
+    const trigger = page.locator("#advanced [data-ui-part=trigger]")
+    const panel = page.locator("#advanced collapsible-panel")
+    await expect(trigger).toHaveAttribute("aria-expanded", "false")
+    await expect(panel).toBeHidden()
+    await trigger.click()
+    await expect(trigger).toHaveAttribute("aria-expanded", "true")
+    await expect(panel).toBeVisible()
+    await page.keyboard.press("Enter")
+    await expect(panel).toBeHidden()
+  })
+
+  test("the number input steps, saves once per commit, and persists", async ({ page }) => {
+    const posts: string[] = []
+    page.on("request", (request) => request.url().endsWith("/preferences/sign-out") && posts.push(request.postData() ?? ""))
+    await page.locator("#advanced [data-ui-part=trigger]").click()
+    const control = page.locator("#sign-out-after-control")
+    await expect(control).toHaveAttribute("type", "text")
+
+    await page.locator("#sign-out-after [data-ui-part=increment]").click()
+    await expect(control).toHaveValue("35")
+    await expect(page.locator(toastList)).toContainText(["Signs out after 35 minutes"])
+
+    await control.fill("999")
+    await control.press("Enter")
+    await expect(control).toHaveValue("240")
+    await expect(page.locator(toastList)).toContainText(["Signs out after 240 minutes"])
+    expect(posts).toHaveLength(2)
+
+    await page.reload()
+    await page.locator("#advanced [data-ui-part=trigger]").click()
+    await expect(page.locator("#sign-out-after-control")).toHaveValue("240")
+  })
+
+  test("goes back to the saved value when the server rejects it", async ({ page }) => {
+    await page.route("**/preferences/sign-out", (route) =>
+      route.continue({ postData: route.request().postData()!.replace('"signOutAfter":35', '"signOutAfter":33') }),
+    )
+    await page.locator("#advanced [data-ui-part=trigger]").click()
+    await page.locator("#sign-out-after [data-ui-part=increment]").click()
+    await expect(page.locator(toastList)).toContainText(["Pick 5 to 240 minutes, in steps of 5"])
+    await expect(page.locator("#sign-out-after-control")).toHaveValue("30")
+  })
+})
+
+test.describe("status popover", () => {
+  test("opens in place, focuses the field, and Escape returns focus", async ({ page }) => {
+    const trigger = page.locator("#status [data-ui-part=trigger]")
+    await trigger.click()
+    await expect(page).toHaveURL(/\/$/)
+    await expect(trigger).toHaveAttribute("aria-expanded", "true")
+    await expect(page.locator("#status popover-content")).toBeVisible()
+    await expect(page.locator("#status-input")).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(page.locator("#status popover-content")).toBeHidden()
+    await expect(trigger).toBeFocused()
+  })
+
+  test("saving updates the card, closes the popover and confirms", async ({ page }) => {
+    await page.locator("#status [data-ui-part=trigger]").click()
+    await page.locator("#status-input").fill("Shipping components")
+    await page.locator("#status-input").press("Enter")
+    await expect(page.locator("#profile-card [data-profile-status]")).toHaveText("Shipping components")
+    await expect(page.locator("#status popover-content")).toBeHidden()
+    await expect(page.locator(toastList)).toContainText(["Status updated"])
+
+    await page.reload()
+    await expect(page.locator("#profile-card [data-profile-status]")).toHaveText("Shipping components")
+  })
+})
+
+test("show-email checkbox toggles and saves with the profile form", async ({ page }) => {
+  await page.locator("#edit-profile a[data-ui-part=trigger]").click()
+  const box = page.locator("#show-email [data-ui-part=root]")
+  const native = page.locator("#show-email input[type=checkbox]")
+  await expect(box).toHaveAttribute("aria-checked", "true")
+  await expect(native).toHaveCSS("opacity", "0")
+  await box.click()
+  await expect(box).toHaveAttribute("aria-checked", "false")
+  await expect(native).not.toBeChecked()
+  await page.keyboard.press("Space")
+  await page.keyboard.press("Space")
+  await expect(box).toHaveAttribute("aria-checked", "false")
+
+  await page.locator("#edit-profile dialog-content button[type=submit]").click()
+  await expect(page.locator("#profile-card [data-email-hidden]")).toHaveText("hidden from others")
+
+  await page.reload()
+  await page.locator("#edit-profile a[data-ui-part=trigger]").click()
+  await expect(page.locator("#show-email [data-ui-part=root]")).toHaveAttribute("aria-checked", "false")
+})
+
+test.describe("help drawer", () => {
+  test("opens in place, the FAQ accordion expands items, and Escape returns focus", async ({ page }) => {
+    const trigger = page.locator("#help-trigger")
+    await trigger.click()
+    await expect(page).toHaveURL(/\/$/)
+    const content = page.locator("#help drawer-content")
+    await expect(content).toBeVisible()
+    await expect(content).toHaveAttribute("aria-modal", "true")
+
+    const exportTrigger = page.locator("#help-faq-trigger-export")
+    const savingTrigger = page.locator("#help-faq-trigger-saving")
+    await expect(page.locator("#help-faq-panel-export")).toBeHidden()
+    await exportTrigger.click()
+    await expect(exportTrigger).toHaveAttribute("aria-expanded", "true")
+    await expect(page.locator("#help-faq-panel-export")).toBeVisible()
+    await savingTrigger.click()
+    // Several can be open at once.
+    await expect(page.locator("#help-faq-panel-saving")).toBeVisible()
+    await expect(page.locator("#help-faq-panel-export")).toBeVisible()
+    await exportTrigger.press("Enter")
+    await expect(page.locator("#help-faq-panel-export")).toBeHidden()
+
+    await page.keyboard.press("Escape")
+    await expect(content).toBeHidden()
+    await expect(trigger).toBeFocused()
+  })
+
+  test("Done closes it", async ({ page }) => {
+    await page.locator("#help-trigger").click()
+    await page.locator("#help drawer-content [data-ui-part=close]").click()
+    await expect(page.locator("#help drawer-content")).toBeHidden()
+  })
+})

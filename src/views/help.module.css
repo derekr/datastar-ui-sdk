@@ -1,0 +1,49 @@
+.faq {
+  max-inline-size: none;
+}
+
+.question {
+  margin: 0;
+  font-size: inherit;
+}
+
+.answer {
+  margin: 0;
+  padding-block-end: calc(var(--ui-spacing) * 3);
+  color: var(--ui-muted-foreground);
+}
+
+.drawer {
+  display: grid;
+  align-content: start;
+  gap: calc(var(--ui-spacing) * 3);
+  inline-size: min(24rem, 100vw);
+  block-size: 100%;
+  box-sizing: border-box;
+  padding: calc(var(--ui-spacing) * 6);
+  overflow-y: auto;
+  border-inline-start: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  box-shadow: var(--ui-shadow);
+}
+
+.drawer h2,
+.drawer p {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  justify-content: end;
+}
+
+.page {
+  display: grid;
+  gap: calc(var(--ui-spacing) * 4);
+  max-inline-size: 36rem;
+}
+
+.page h1,
+.page > p {
+  margin: 0;
+}

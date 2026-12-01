@@ -4,6 +4,7 @@ import { menu } from "@ui-sdk/core/menu"
 import { html } from "hono/html"
 import { state } from "../state.ts"
 import { hostOptions, part } from "../ui/ssr.ts"
+import { helpDrawer } from "./help.ts"
 import s from "./chrome.module.css"
 
 type Command = { value: string; label: string; group: string; keywords: string; href: string }
@@ -111,7 +112,7 @@ function accountMenu() {
 export function header() {
   return html`<header class="${s.header}">
     <a href="/" class="${s.brand}">Acme</a>
-    <div class="${s.tools}">${commandPalette()} ${accountMenu()}</div>
+    <div class="${s.tools}">${commandPalette()} ${helpDrawer()} ${accountMenu()}</div>
   </header>`
 }
 

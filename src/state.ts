@@ -40,14 +40,35 @@ export function isDigestFrequency(value: unknown): value is DigestFrequency {
   return typeof value === "string" && value in digestFrequencies
 }
 
-export type Profile = { name: string; email: string; bio: string; interests: Interest[] }
+export type Profile = { name: string; email: string; bio: string; interests: Interest[]; showEmail: boolean }
 
 export const fontSizes = { min: 12, max: 18, default: 14 }
+
+export const densities = { compact: "Compact", comfortable: "Comfortable", spacious: "Spacious" } as const
+export type Density = keyof typeof densities
+
+export function isDensity(value: unknown): value is Density {
+  return typeof value === "string" && value in densities
+}
+
+export const signOutMinutes = { min: 5, max: 240, step: 5, default: 30 }
+
+export function parseSignOutAfter(value: unknown) {
+  if (value === null || value === "" || typeof value === "boolean") return undefined
+  const minutes = Number(value)
+  const { min, max, step } = signOutMinutes
+  return Number.isInteger(minutes) && minutes >= min && minutes <= max && minutes % step === 0 ? minutes : undefined
+}
+
+export const statusMaxLength = 80
 
 type State = {
   profile: Profile
   theme: Theme
   fontSize: number
+  density: Density
+  signOutAfter: number
+  status: string
   digest: DigestFrequency
   notifications: Record<NotificationKey, boolean>
   activity: { at: Date; text: string }[]
@@ -60,9 +81,13 @@ function initialState(): State {
       email: "ada@example.com",
       bio: "Writes programs for engines that don't exist yet.",
       interests: ["hypermedia", "web-components"],
+      showEmail: true,
     },
     theme: "system",
     fontSize: fontSizes.default,
+    density: "comfortable",
+    signOutAfter: signOutMinutes.default,
+    status: "",
     digest: "weekly",
     notifications: {
       updates: true,
@@ -101,6 +126,7 @@ export function validateProfile(input: Record<string, unknown>) {
     email: String(input.email ?? "").trim(),
     bio: String(input.bio ?? "").trim(),
     interests: [...new Set(picked.filter(isInterest))],
+    showEmail: "showEmail" in input,
   }
   const errors: Partial<Record<keyof Profile, string>> = {}
   if (profile.interests.length > 5) errors.interests = "Pick up to 5 interests."

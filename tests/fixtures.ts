@@ -27,6 +27,6 @@ export async function toasts(page: Page) {
 /** Waits for the Rocket elements to define and bind. */
 export async function ready(page: Page) {
   await page.waitForFunction(() =>
-    ["r-tabs", "r-switch", "r-dialog", "r-select", "r-toasts"].every((tag) => customElements.get(tag)),
+    ["r-tabs", "r-switch", "r-dialog", "r-select", "r-toasts", "r-drawer", "r-accordion", "r-popover"].every((tag) => customElements.get(tag)),
   )
 }

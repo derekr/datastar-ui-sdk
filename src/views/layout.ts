@@ -26,6 +26,8 @@ export function layout(options: LayoutOptions, body: Content) {
   const signals = {
     theme: options.theme,
     fontSize: state.fontSize,
+    density: state.density,
+    signOutAfter: state.signOutAfter,
     paletteOpen: false,
     query: "",
     command: "",
@@ -46,6 +48,8 @@ export function layout(options: LayoutOptions, body: Content) {
     <script type="module" src="/public/app.js"></script>
   </head>
   <body
+    data-density="${state.density}"
+    data-attr:data-density="$density"
     style="color-scheme: ${colorScheme(options.theme)}; --app-font-size: ${state.fontSize}px"
     data-signals="${JSON.stringify(signals)}"
     data-style:color-scheme="$theme === 'system' ? 'light dark' : $theme"

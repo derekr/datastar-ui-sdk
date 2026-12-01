@@ -267,3 +267,39 @@
   align-items: center;
   gap: calc(var(--ui-spacing) * 2);
 }
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 2);
+}
+
+.status {
+  margin: 0;
+}
+
+
+.popover {
+  inline-size: min(20rem, calc(100vw - 2rem));
+}
+
+.popover h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.checkRow {
+  display: flex;
+  align-items: start;
+  gap: calc(var(--ui-spacing) * 3);
+}
+
+.segmentFallback {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--ui-spacing) * 1.5);
+}
+
+.advanced {
+  border-block-start: 1px solid var(--ui-border);
+}

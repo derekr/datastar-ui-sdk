@@ -55,8 +55,22 @@ body {
     text-align: start;
   }
 
-  :where(r-switch, r-dialog, r-alert-dialog, r-menu, r-tooltip) {
+  :where(r-switch, r-dialog, r-alert-dialog, r-menu, r-tooltip, r-popover, r-drawer, r-checkbox) {
     display: inline-flex;
+  }
+
+  :where(r-accordion, r-collapsible, r-number-input, accordion-item, accordion-panel, collapsible-panel, popover-content, drawer-content, checkbox-indicator) {
+    display: block;
+  }
+
+  :where(number-input-group) {
+    display: inline-flex;
+  }
+
+  /* Without JS, accordion and collapsible panels show: their triggers can't open them. */
+  r-accordion:not(:defined) [data-slot="accordion-panel"][hidden],
+  r-collapsible:not(:defined) [data-slot="collapsible-panel"][hidden] {
+    display: block !important;
   }
 
   :where(r-select) {
@@ -71,8 +85,28 @@ r-switch:not(:defined) > [data-slot="switch"],
 r-radio-group:not(:defined) [data-slot="radio"],
 r-select:not(:defined),
 r-slider:not(:defined),
-r-combobox:not(:defined) {
+r-combobox:not(:defined),
+r-checkbox:not(:defined) > [data-slot="checkbox"],
+r-segmented-control:not(:defined) > [data-slot="segmented-control-item"],
+r-segmented-control:not(:defined) > [data-slot="segmented-control-indicator"],
+r-number-input:not(:defined) :is([data-slot="number-input-increment"], [data-slot="number-input-decrement"]),
+r-accordion:not(:defined) [data-slot="accordion-trigger"]::after,
+r-collapsible:not(:defined) [data-slot="collapsible-trigger"]::after {
   display: none;
+}
+
+/* The segmented control's native radios have their own labels, for the no-JS form only. */
+r-segmented-control:defined > label {
+  display: none;
+}
+
+/* Density scales ui-sdk's spacing unit, which every layout here is built on. */
+body[data-density="compact"] {
+  --ui-spacing: 0.2rem;
+}
+
+body[data-density="spacious"] {
+  --ui-spacing: 0.3rem;
 }
 
 app-flash:not(:defined) {
