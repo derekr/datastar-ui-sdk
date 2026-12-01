@@ -2,7 +2,7 @@
 
 Bugs found in the libraries this project depends on, to report later. Each entry has what's needed to file it. Nothing here has been filed yet.
 
-ui-sdk's agent skill asks that an issue is shown to the person before it's filed (`.agents/skills/ui-sdk/references/report-a-bug.md`); do the same for Datastar.
+ui-sdk's agent skill asks that an issue is shown to the person before it's filed (`.agents/skills/ui-sdk/references/report-a-bug.md`); do the same for Datastar and Claude Code.
 
 Status: **confirmed** means reproduced outside this app; **suspected** means it may be intended, so check the docs or ask before filing.
 
@@ -78,3 +78,13 @@ Status: **confirmed** means reproduced outside this app; **suspected** means it 
 - **Status:** suspected. `@ui-sdk/web` adds it as a property and an attribute, so it may be meant as renderer-level.
 - **What happens:** `command({ filter: false })` works, keeping a server's results and order, but the option isn't in the schema. A schema-driven renderer can't discover it.
 - **Workaround here:** the `values` hook for `r-command` in `public/components.js`.
+
+## Claude Code cloud sessions
+
+### A session with this repo selected fails after cloning it ("source processing")
+
+- **Status:** confirmed for this repo. The cause is suspected, not proven.
+- **What happens:** a new cloud session on the `datastar-ui-sdk` environment with `derekr/datastar-ui-sdk` selected clones the repo (slowly, about 2 minutes), then fails before the setup script runs. The error reads: "An unexpected error occurred while setting up the repository "derekr/datastar-ui-sdk"", with `error_kind: source_processing` and `error_type: unknown`. It happened twice: sessions `session_01FGUzA8pLBkwbUncu5Rq7hX` and `session_01FGUzA7mXE5MPncNWW6TNzE` (2026-12-01).
+- **Likely cause:** the repository uses SHA-256 git objects (`git rev-parse --show-object-format` prints `sha256`), because the GitHub repo was created that way and the first clone inherited it. Commit ids are 64 characters, not 40. The only other unusual thing in the repo is the symlink `.claude/skills/ui-sdk`.
+- **What works:** start the session without selecting the repo, then attach and clone it inside the session. See "Cloud sessions" in `AGENTS.md`.
+- **Report to:** Claude Code support, with the two session ids above.
