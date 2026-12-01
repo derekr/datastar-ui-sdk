@@ -11,6 +11,7 @@ import {
   logActivity,
   notificationLabels,
   parseFontSize,
+  resetState,
   state,
   themes,
   validateProfile,
@@ -23,6 +24,13 @@ import { activityList, clearActivityPage, editProfilePage, isTab, profileCard, s
 const app = new Hono()
 
 app.use("/public/*", serveStatic({ root: "./" }))
+
+if (process.env.APP_TEST === "1") {
+  app.post("/__test/reset", (c) => {
+    resetState()
+    return c.body(null, 204)
+  })
+}
 
 app.get("/styles.css", (c) => {
   const { css, version } = stylesheet()

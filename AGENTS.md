@@ -35,6 +35,13 @@ Split the work three ways:
 - **Use `__root` on signal attributes inside a Rocket host** (`data-signals__root`, `data-indicator:name__root`) when they should stay page-level. Otherwise Rocket scopes them to the component.
 - **Unstable dependency.** The adapter and `src/ui/ssr.ts` use `@ui-sdk/core/renderer`, which ui-sdk documents as internal and liable to change in any release. Keep `@ui-sdk/core` pinned exactly, and re-test both after any bump.
 
+## Tests
+
+- `npm test` runs the Playwright suite in `tests/`: `js.spec.ts` with JavaScript on, `no-js.spec.ts` with it off. It starts its own server on port 3100 (`TEST_PORT` to change it) and runs one test at a time, since the app keeps its state in memory.
+- Each test starts from fresh state: the fixture in `tests/fixtures.ts` calls `POST /__test/reset`, which exists only when the server runs with `APP_TEST=1`. The fixture also fails a test on any page error or console error; a test that expects one removes it from `errors`.
+- Every new component gets tests in both files: its behavior with JavaScript, and its fallback without. Assert on the attributes ui-sdk writes (`aria-*`, `data-*`) and on what the server saved (reload the page), not on timing.
+- `@playwright/test` is pinned to the Playwright version preinstalled in cloud sessions, so its Chromium needs no download there. Elsewhere, run `npx playwright install chromium` once.
+
 ## CSS modules
 
 - Put view styles in `src/views/*.module.css` and import them from TypeScript: `import s from "./x.module.css"`.

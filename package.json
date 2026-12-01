@@ -5,7 +5,8 @@
     "dev": "tsx watch --include 'src/**/*.css' --import ./src/css-modules/register.ts src/server.ts",
     "start": "tsx --import ./src/css-modules/register.ts src/server.ts",
     "typecheck": "tsc --noEmit --runExternalCode",
-    "vendor": "cp node_modules/@ui-sdk/core/dist/web.css public/vendor/ui-sdk.css && node scripts/vendor-ui-core.mjs"
+    "vendor": "cp node_modules/@ui-sdk/core/dist/web.css public/vendor/ui-sdk.css && node scripts/vendor-ui-core.mjs",
+    "test": "playwright test"
   },
   "type": "module",
   "dependencies": {
@@ -15,6 +16,7 @@
     "lightningcss": "^1.33.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@types/node": "^26.6.11",
     "@ui-sdk/core": "0.1.0-beta.23",
     "@ui-sdk/web": "0.1.0-beta.23",

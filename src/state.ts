@@ -53,23 +53,32 @@ type State = {
   activity: { at: Date; text: string }[]
 }
 
-export const state: State = {
-  profile: {
-    name: "Ada Lovelace",
-    email: "ada@example.com",
-    bio: "Writes programs for engines that don't exist yet.",
-    interests: ["hypermedia", "web-components"],
-  },
-  theme: "system",
-  fontSize: fontSizes.default,
-  digest: "weekly",
-  notifications: {
-    updates: true,
-    security: true,
-    digest: false,
-    marketing: false,
-  },
-  activity: [{ at: new Date(), text: "Account created" }],
+function initialState(): State {
+  return {
+    profile: {
+      name: "Ada Lovelace",
+      email: "ada@example.com",
+      bio: "Writes programs for engines that don't exist yet.",
+      interests: ["hypermedia", "web-components"],
+    },
+    theme: "system",
+    fontSize: fontSizes.default,
+    digest: "weekly",
+    notifications: {
+      updates: true,
+      security: true,
+      digest: false,
+      marketing: false,
+    },
+    activity: [{ at: new Date(), text: "Account created" }],
+  }
+}
+
+export const state: State = initialState()
+
+/** Puts every setting back to its starting value. Only the test server exposes it. */
+export function resetState() {
+  Object.assign(state, initialState())
 }
 
 export function logActivity(text: string) {
