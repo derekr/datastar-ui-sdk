@@ -511,7 +511,7 @@ function preferencesPanel() {
 function notificationRow(key: NotificationKey, checked: boolean) {
   const { label, hint } = notificationLabels[key]
   const options = { id: `notify-${key}`, name: key, defaultChecked: checked }
-  const toggle = switchPrimitive(options)
+  const control = switchPrimitive(options)
   // The native checkbox is the no-JS control; once r-switch binds, ui-sdk hides it and keeps it in sync.
   const visibleInput = { style: undefined, "aria-hidden": undefined, tabindex: undefined }
   return html`<label class="${s.settingRow}">
@@ -525,8 +525,8 @@ function notificationRow(key: NotificationKey, checked: boolean) {
       data-indicator:saving-notify-${key}__root
       data-attr:aria-busy="$savingNotify${key[0]!.toUpperCase() + key.slice(1)} ? 'true' : false"
     >
-      <button ${part(toggle, "root")}><switch-thumb ${part(toggle, "thumb")}></switch-thumb></button>
-      <input ${part(toggle, "input", {}, visibleInput)} />
+      <button ${part(control, "root")}><switch-thumb ${part(control, "thumb")}></switch-thumb></button>
+      <input ${part(control, "input", {}, visibleInput)} />
     </r-switch>
   </label>`
 }

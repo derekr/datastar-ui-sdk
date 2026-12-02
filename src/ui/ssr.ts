@@ -30,7 +30,7 @@ export function part<I extends Instance>(
   for (const [name, value] of Object.entries(props)) {
     if (value !== undefined && value !== false) markers[`data-ui-${kebab(name)}`] = value === true ? "" : String(value)
   }
-  return raw(serialize({ ...markers, ...(attrs(instance.part(slot, props) as never) as Attrs), ...overrides }))
+  return raw(serialize({ ...markers, ...attrs(instance.part(slot, props) as never), ...overrides }))
 }
 
 /** The Rocket host's attributes: a host marker, and the primitive's options, written the way the element reads them. */

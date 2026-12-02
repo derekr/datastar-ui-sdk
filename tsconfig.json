@@ -8,21 +8,14 @@
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
-    "types": [
-      "node"
-    ]
+    "noUncheckedIndexedAccess": true,
+    "types": ["node"]
   },
-  "include": [
-    "src",
-    "tests",
-    "playwright.config.ts"
-  ],
+  "include": ["src", "tests", "playwright.config.ts"],
   "contentMappers": [
     {
       "package": "typed-css-modules-mapper",
-      "extensions": [
-        ".module.css"
-      ]
+      "extensions": [".module.css"]
     }
   ]
 }

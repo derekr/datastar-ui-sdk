@@ -101,7 +101,7 @@ const flashes = {
 } as const
 type FlashKey = keyof typeof flashes
 
-const errors = {
+const errorMessages = {
   "wrong-password": "Your current password isn't right",
   "short-password": "Use at least 10 characters",
   "same-password": "Pick a password you haven't used",
@@ -110,7 +110,7 @@ const errors = {
   "bad-photo": "Choose a PNG, JPEG, WebP or GIF image",
   "big-photo": "Choose an image up to 2 MB",
 } as const
-type ErrorKey = keyof typeof errors
+type ErrorKey = keyof typeof errorMessages
 
 function redirectWithError(c: Context, tab: Tab, key: ErrorKey) {
   return c.redirect(`/?tab=${tab}&error=${key}`, 303)
@@ -138,8 +138,8 @@ app.get("/", (c) => {
         flash:
           flashKey && flashKey in flashes
             ? flash(flashes[flashKey as FlashKey])
-            : errorKey && errorKey in errors
-              ? flash(errors[errorKey as ErrorKey], "error")
+            : errorKey && errorKey in errorMessages
+              ? flash(errorMessages[errorKey as ErrorKey], "error")
               : "",
       },
       settingsPage(isTab(tab) ? tab : "profile", parsePage(c.req.query("page"), filterOf(c)), filterOf(c)),
@@ -356,7 +356,7 @@ app.post("/notifications/pause", async (c) => {
     if (date === undefined) {
       sse.patchSignals(JSON.stringify({ pauseUntil: state.pauseUntil }))
       sse.executeScript(setQuietly("pause-until", "setValue", state.pauseUntil))
-      appendFlash(sse, errors["bad-date"], "error")
+      appendFlash(sse, errorMessages["bad-date"], "error")
       return
     }
     state.pauseUntil = date
@@ -425,7 +425,7 @@ app.post("/profile/photo", async (c) => {
   if (!isDatastar(c)) return error ? redirectWithError(c, "profile", error) : redirectWithFlash(c, "profile", "photo")
   return SSE.stream(async (sse) => {
     if (error) {
-      appendFlash(sse, errors[error], "error")
+      appendFlash(sse, errorMessages[error], "error")
       return
     }
     await patchPhoto(sse)
@@ -458,7 +458,7 @@ app.post("/password", async (c) => {
   return SSE.stream(async (sse) => {
     await latency()
     if (error) {
-      appendFlash(sse, errors[error], "error")
+      appendFlash(sse, errorMessages[error], "error")
       return
     }
     sse.executeScript("document.getElementById('password-form')?.reset()")
@@ -479,7 +479,7 @@ app.post("/two-factor", async (c) => {
     await latency()
     if (!valid) {
       sse.executeScript(setQuietly("two-factor-otp", "setValue", ""))
-      appendFlash(sse, errors["wrong-code"], "error")
+      appendFlash(sse, errorMessages["wrong-code"], "error")
       return
     }
     sse.patchElements(String(await twoFactorSection()), { mode: "replace" })

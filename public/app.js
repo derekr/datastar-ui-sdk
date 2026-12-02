@@ -3,7 +3,7 @@ import { toast } from "/public/vendor/ui-sdk-core.js"
 // Native controls stand in for ui-sdk ones until the component upgrades, then step aside
 // (disabled, so they no longer submit with the form).
 for (const fallback of document.querySelectorAll("[data-fallback-for]")) {
-  customElements.whenDefined(fallback.dataset.fallbackFor).then(() => {
+  void customElements.whenDefined(fallback.dataset.fallbackFor).then(() => {
     fallback.hidden = true
     for (const control of [fallback, ...fallback.querySelectorAll("input, select, button")]) {
       if ("disabled" in control) control.disabled = true

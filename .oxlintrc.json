@@ -1,0 +1,39 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "node", "promise"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "env": {
+    "builtin": true,
+    "es2024": true
+  },
+  "rules": {
+    // `const { password, ...rest } = state` is how we drop keys.
+    "no-unused-vars": ["error", { "ignoreRestSiblings": true }],
+    // Tests mark the window with `__samePage` to prove a navigation didn't reload.
+    "no-underscore-dangle": "off",
+    // Small helpers sit next to the one place that uses them.
+    "unicorn/consistent-function-scoping": "off",
+    // `.then()` is used for fire-and-forget side effects.
+    "promise/always-return": "off",
+    // hono's `html` returns `HtmlEscapedString | Promise<HtmlEscapedString>`, so every `String(flash(…))` trips this.
+    "typescript/no-base-to-string": "off",
+    // Narrowing casts after a runtime check (`errorKey as ErrorKey`) are intended.
+    "typescript/no-unsafe-type-assertion": "off"
+  },
+  "ignorePatterns": ["public/vendor/**", ".agents/**"],
+  "overrides": [
+    {
+      "files": ["public/**/*.js"],
+      "env": { "browser": true },
+      // Browser modules import by URL (`/public/vendor/…`).
+      "rules": { "import/no-absolute-path": "off" }
+    },
+    {
+      "files": ["src/**", "scripts/**", "tests/**", "*.config.ts"],
+      "env": { "node": true }
+    }
+  ]
+}
