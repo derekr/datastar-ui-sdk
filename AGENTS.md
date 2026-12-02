@@ -47,12 +47,26 @@ Split the work three ways:
 - Locally and in tests, sessions are kept in memory, and `POST /__test/reset` forgets them all. On Netlify they're kept in Netlify Blobs (store `sessions`, keys `state/<sid>` and `photo/<sid>`), with strong consistency.
 - Uploaded photos are kept apart from the state, so the bytes only load for `GET /photo/:version`. Use `savePhoto`, `loadPhoto` and `removePhoto` from `src/session.ts`.
 - A saved state is merged over `initialState()` when loaded, so a new field gets its default for old sessions. Renaming or reshaping a field needs a migration in `parse`.
+- A request without a session cookie reads nothing from the store, so visitors who only look cost no storage reads.
+- Each saved state and photo carries `updatedAt` metadata. `netlify/functions/sweep-sessions.mts`, a daily scheduled function, deletes sessions 30 days after their last change, with their photos, and photos whose session was never saved after a day.
+
+## Limits
+
+Every limit is in `src/limits.ts`, so one visitor or script can't run up storage, load or cost.
+
+- **Bodies** are refused before they're read (hono's `bodyLimit`): 32 KB, or 528 KB on `/profile/photo`. An oversized photo is read and discarded up to 16 MB, so a browser still uploading gets the "too big" page instead of a reset connection.
+- **Photos** are stored up to 512 KB. With JS, the cropper opens files up to 10 MB and uploads a 256 px crop; without JS, the original must fit.
+- **Stored text has a maximum length**: name 60, email 254, bio 160, status 80, password 128. The activity log keeps 35 entries. A state over 32 KB isn't saved, as a backstop for future fields.
+- **Rate limits** are token buckets: 120 requests a minute per IP, 30 saves a minute per session, and 10 new saved sessions an hour per IP. Each Netlify Server instance counts on its own. A refused request gets 429 with `Retry-After`, or for Datastar an error toast. The control may still show the refused change; a reload shows what's saved.
+- **Client IP** comes from the entry point: `getConnInfo` locally, `x-nf-client-connection-ip` on Netlify (`useClientIp`).
+- Any new field kept in `state` needs a length check, and any new upload route needs its own body limit.
 
 ## Deploying to Netlify
 
 - The app runs as a [Netlify Server](https://docs.netlify.com/build/server/) (Early Access): a long-running Node process that sleeps when idle. The team needs Early Access turned on; without it Netlify ignores `netlify/server/` and deploys only the static files.
 - `npm run build` (`scripts/build.ts`) copies `public/` to `dist/static/` for the CDN and bundles `src/netlify.ts` with esbuild to `dist/server/app.mjs`, compiling CSS modules with lightningcss. `netlify/server/index.mjs` re-exports that bundle; Netlify bundles the server from there.
 - `netlify.toml` sets the build command, publishes `dist/static`, and pins Node 24, which Netlify Server needs. Static files win over the server, so `/public/*` never reaches it.
+- `netlify/functions/` holds ordinary Netlify Functions next to the server, like the session sweep. Netlify bundles them itself, so they can't import CSS modules.
 - Netlify Server can run more than one instance and restores processes from snapshots, so keep nothing per visitor in module memory: put it in the session.
 
 ## Cloud sessions
@@ -64,7 +78,7 @@ Split the work three ways:
 
 - `npm test` runs the Playwright suite in `tests/`: `js.spec.ts` with JavaScript on, `no-js.spec.ts` with it off. It starts its own server on port 3100 (`TEST_PORT` to change it) and runs one test at a time, since the app keeps its state in memory.
 - The app starts with twelve activity entries, five to a page, so page 1 begins with "Signed in on Firefox, macOS" and "Account created" is last on page 3.
-- Each test starts from fresh state: it gets a new browser context, so a new session, and the fixture in `tests/fixtures.ts` calls `POST /__test/reset`, which exists only when the server runs with `APP_TEST=1`. The fixture also fails a test on any page error or console error; a test that expects one removes it from `errors`.
+- Each test starts from fresh state: it gets a new browser context, so a new session, and the fixture in `tests/fixtures.ts` calls `POST /__test/reset`, which exists only when the server runs with `APP_TEST=1`. The reset also clears the rate limits. `POST /__test/sweep?age=0` sweeps sessions now. The fixture also fails a test on any page error or console error; a test that expects one removes it from `errors`.
 - The server adds no latency, so a pending state (`aria-busy`, a value shown before the server answers, `data-pending`) lasts about a millisecond. To assert one, hold the request with `holdRequests(page, url)` from `tests/fixtures.ts`, assert, then call the `release()` it returns.
 - Every new component gets tests in both files: its behavior with JavaScript, and its fallback without. Assert on the attributes ui-sdk writes (`aria-*`, `data-*`) and on what the server saved (reload the page), not on timing.
 - `@playwright/test` is pinned to the Playwright version preinstalled in cloud sessions, so its Chromium needs no download there. Elsewhere, run `npx playwright install chromium` once.
@@ -92,7 +106,7 @@ Split the work three ways:
 - **Link triggers.** `a[data-enhance]` is a navigation fallback for a tab or dialog trigger. Once the Rocket host around it is defined, `public/app.js` keeps plain clicks on the page.
 - **Server messages.** Send `<app-flash>` elements. Without JS they show inline; with JS they become ui-sdk toasts.
 - **Plain elements with `data-slot` need no script.** Form fields and buttons are native elements with `data-slot` (`field`, `field-label`, `input`, `button`, …), so web.css styles them.
-- **Show it now, dim while saving.** A control that saves on change shows the person's change at once, then dims until the server answers. Its host gets `data-indicator:saving-x__root` and `data-attr:aria-busy="$savingX ? 'true' : false"`, and `public/app.css` dims a busy host. The server confirms with a toast. If it rejects the value, it sets the control back with `api.setValue(saved, { reason: "imperative" })` (`setQuietly` in `src/server.ts`) and sends an error toast. Change listeners skip `imperative` changes, so neither a revert nor a server-driven update is saved again: `data-on:valuechange="evt.detail.reason === 'imperative' || (…, @post('/…'))"`. Form fields that save with a Save button are local edits and need none of this.
+- **Show it now, dim while saving.** A control that saves on change shows the person's change at once, then dims until the server answers. Its host gets `data-indicator:saving-x__root` and `data-attr:aria-busy="$savingX ? 'true' : false"`, and `public/app.css` dims a busy host. The server confirms with a toast. If it rejects the value, it sets the control back with `api.setValue(saved, { reason: "imperative" })` (`setQuietly` in `src/app.ts`) and sends an error toast. Change listeners skip `imperative` changes, so neither a revert nor a server-driven update is saved again: `data-on:valuechange="evt.detail.reason === 'imperative' || (…, @post('/…'))"`. Form fields that save with a Save button are local edits and need none of this.
 - **Null signals.** Patching a signal to `null` removes it in Datastar, so effects that read it don't run again. Use `""` for "none", like `$accent` for the default accent color.
 - **Files.** The photo form is `multipart/form-data`, and `@post(..., {contentType: 'form'})` sends it as is. With JS, `public/components.js` crops the picked image with `cropImage` after each crop change and puts the result in the native file input with a `DataTransfer`, so the post sends the cropped file. The server checks the type from the file's first bytes, never from the browser's claimed type, and serves uploads with `nosniff`.
 - **Busy attributes.** Datastar's `data-attr` writes `true` as an empty attribute, which ARIA reads as false. Write `data-attr:aria-busy="$saving ? 'true' : false"`.

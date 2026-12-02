@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks"
+import { emailMaxLength } from "./limits.ts"
 
 export type Theme = "system" | "light" | "dark"
 export const themes: Record<Theme, string> = {
@@ -161,7 +162,6 @@ export function parsePage(value: unknown, filter: ActivityFilter = "all") {
 
 export const storageQuotaKb = 16
 
-export const photoMaxBytes = 2 * 1024 * 1024
 export const photoTypes = "image/png,image/jpeg,image/webp,image/gif"
 
 /** The image type its first bytes show, if it's one we accept. The browser's claimed type isn't trusted. */
@@ -289,7 +289,9 @@ export function validateProfile(input: Record<string, unknown>) {
   if (profile.interests.length > 5) errors.interests = "Pick up to 5 interests."
   if (!profile.name) errors.name = "Enter your name."
   if (profile.name.length > 60) errors.name = "Keep it under 60 characters."
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email)) errors.email = "Enter a valid email."
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email) || profile.email.length > emailMaxLength) {
+    errors.email = "Enter a valid email."
+  }
   if (profile.bio.length > 160) errors.bio = "Keep it under 160 characters."
   return { profile, errors }
 }

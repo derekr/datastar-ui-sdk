@@ -1,7 +1,20 @@
 import { ServerSentEventGenerator as SSE } from "@starfederation/datastar-sdk/web"
 import { Hono, type Context } from "hono"
+import { bodyLimit } from "hono/body-limit"
 import { stylesheet } from "./css-modules/registry.ts"
-import { loadPhoto, removePhoto, resetSessions, savePhoto, session } from "./session.ts"
+import {
+  bodyMaxBytes,
+  clientIp,
+  passwordMaxLength,
+  photoBodyMaxBytes,
+  photoDrainMaxBytes,
+  photoMaxBytes,
+  rateLimits,
+  resetRateLimits,
+  searchMaxLength,
+  sessionMaxAgeMs,
+} from "./limits.ts"
+import { loadPhoto, removePhoto, resetSessions, savePhoto, session, sessionId, sweepSessions } from "./session.ts"
 import {
   demoCode,
   densities,
@@ -10,7 +23,6 @@ import {
   defaultAccent,
   isActivityFilter,
   type ActivityFilter,
-  photoMaxBytes,
   sniffImage,
   parsePage,
   parseTime,
@@ -57,7 +69,13 @@ export const app = new Hono()
 if (process.env.APP_TEST === "1") {
   app.post("/__test/reset", (c) => {
     resetSessions()
+    resetRateLimits()
     return c.body(null, 204)
+  })
+  // `?age=0` sweeps every session; the default is the real age.
+  app.post("/__test/sweep", async (c) => {
+    const age = c.req.query("age")
+    return c.json(await sweepSessions(age === undefined ? sessionMaxAgeMs : Number(age)))
   })
 }
 
@@ -67,11 +85,66 @@ app.get("/styles.css", (c) => {
   return c.body(css, 200, { "Content-Type": "text/css; charset=utf-8" })
 })
 
-// Static files need no session.
-const withSession = session()
-app.use("*", (c, next) => (c.req.path.startsWith("/public/") ? next() : withSession(c, next)))
-
 const isDatastar = (c: Context) => c.req.header("datastar-request") === "true"
+const isWrite = (c: Context) => c.req.method !== "GET" && c.req.method !== "HEAD"
+// Static files need no limits or session (on Netlify the CDN serves them).
+const isStatic = (c: Context) => c.req.path.startsWith("/public/")
+
+/** A rate-limited request. Datastar gets a toast; the request did nothing, so a reload shows what's saved. */
+function tooManyRequests(c: Context, retryAfter: number) {
+  const message = "Too many requests. Wait a few seconds, then try again."
+  const response = isDatastar(c)
+    ? SSE.stream((sse) => void appendFlash(sse, message, "error"))
+    : new Response(message, { status: 429, headers: { "Content-Type": "text/plain; charset=utf-8" } })
+  response.headers.set("Retry-After", String(retryAfter))
+  return response
+}
+
+app.use("*", async (c, next) => {
+  if (isStatic(c)) return next()
+  let wait = rateLimits.requestsPerIp.take(clientIp(c))
+  const id = isWrite(c) ? sessionId(c) : undefined
+  if (!wait && id) wait = rateLimits.writesPerSession.take(id)
+  return wait ? tooManyRequests(c, wait) : next()
+})
+
+// Bodies are refused before they're read, from Content-Length or while streaming.
+const limitBody = bodyLimit({
+  maxSize: bodyMaxBytes,
+  onError: (c) => c.text("Request body too large", 413),
+})
+/** Reads and discards a request body, up to `max` bytes. False if it was longer. */
+async function drain(request: Request, max: number) {
+  if (!request.body || request.body.locked) return true
+  let read = 0
+  for await (const chunk of request.body) {
+    read += (chunk as Uint8Array).byteLength
+    if (read > max) return false
+  }
+  return true
+}
+
+const limitPhotoBody = bodyLimit({
+  maxSize: photoBodyMaxBytes,
+  onError: async (c) =>
+    !(await drain(c.req.raw, photoDrainMaxBytes))
+      ? c.text("Request body too large", 413)
+      : isDatastar(c)
+        ? SSE.stream((sse) => void appendFlash(sse, errorMessages["big-photo"], "error"))
+        : redirectWithError(c, "profile", "big-photo"),
+})
+app.use("*", (c, next) => {
+  if (isStatic(c) || !isWrite(c)) return next()
+  return (c.req.path === "/profile/photo" ? limitPhotoBody : limitBody)(c, next)
+})
+
+const withSession = session({
+  admitNewSession: (c) => {
+    const wait = rateLimits.newSessionsPerIp.take(clientIp(c))
+    return wait ? tooManyRequests(c, wait) : undefined
+  },
+})
+app.use("*", (c, next) => (isStatic(c) ? next() : withSession(c, next)))
 
 const filterOf = (c: Context): ActivityFilter => {
   const filter = c.req.query("filter")
@@ -104,7 +177,8 @@ const errorMessages = {
   "wrong-code": "That code isn't right",
   "bad-date": "Pick a date in the next year",
   "bad-photo": "Choose a PNG, JPEG, WebP or GIF image",
-  "big-photo": "Choose an image up to 2 MB",
+  "big-photo": `Choose an image up to ${photoMaxBytes / 1024} KB`,
+  "long-password": `Use at most ${passwordMaxLength} characters`,
 } as const
 type ErrorKey = keyof typeof errorMessages
 
@@ -467,9 +541,11 @@ app.post("/password", async (c) => {
       ? "wrong-password"
       : next.length < 10
         ? "short-password"
-        : next === current
-          ? "same-password"
-          : undefined
+        : next.length > passwordMaxLength
+          ? "long-password"
+          : next === current
+            ? "same-password"
+            : undefined
   if (!error) {
     state.password = next
     logActivity("Changed password")
@@ -592,11 +668,12 @@ app.post("/logout", (c) => {
 
 app.get("/search", async (c) => {
   if (!isDatastar(c)) {
-    const query = c.req.query("q") ?? ""
+    const query = (c.req.query("q") ?? "").slice(0, searchMaxLength)
     return c.html(layout({ title: "Search settings", theme: state.theme }, searchPage(query)))
   }
   const read = await SSE.readSignals(c.req.raw)
-  const query = read.success && typeof read.signals.query === "string" ? read.signals.query : ""
+  const query =
+    read.success && typeof read.signals.query === "string" ? read.signals.query.slice(0, searchMaxLength) : ""
   return SSE.stream(async (sse) => {
     sse.patchElements(String(await commandList(searchCommands(query))), { mode: "replace" })
   })
