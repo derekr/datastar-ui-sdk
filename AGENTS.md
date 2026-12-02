@@ -14,6 +14,7 @@ Nothing loads from a CDN; everything is served from `public/vendor/`.
 - `public/vendor/ui-sdk.css` is `@ui-sdk/core`'s `web.css`, the default look, keyed by `data-slot`. `npm run vendor` copies it.
 - `public/vendor/datastar-rocket.js` (and its `.d.ts`) is `bundles/datastar-rocket.js` from the Datastar v1.0.5 GitHub tag. npm doesn't publish the v1 client.
 - `public/vendor/ui-sdk-core.js` is built from `@ui-sdk/core` by `scripts/vendor-ui-core.mjs` (part of `npm run vendor`). It holds the primitives the Rocket components use, plus the renderer functions the adapter needs. Add a primitive's export there before using it.
+- Each vendored file's license is in `public/vendor/LICENSES.md`, with the license texts beside it. Update it when you re-vendor or add a file.
 - Keep `@ui-sdk/core` and `@ui-sdk/web` pinned to the same exact version. `@ui-sdk/web` is installed only for its per-component docs in `node_modules/@ui-sdk/web/docs/components/`. After a bump, run `npm run vendor`.
 
 ## ui-sdk on Rocket
@@ -71,8 +72,7 @@ Every limit is in `src/limits.ts`, so one visitor or script can't run up storage
 
 ## Cloud sessions
 
-- Start a session on the `datastar-ui-sdk` environment **without selecting the repository**. Selecting it makes the session fail while setting it up (see `UPSTREAM_BUGS.md`, probably because the repo uses SHA-256 git objects).
-- Then attach `derekr/datastar-ui-sdk` from inside the session (with push access) and clone it. The repo is private, so the environment's setup script can't clone it; run `npm ci` after cloning.
+- A Claude Code cloud session with this repository selected fails while it sets the repository up (see `UPSTREAM_BUGS.md`, probably because the repo uses SHA-256 git objects). Start the session without selecting it, then attach the repository from inside the session, clone it, and run `npm ci`.
 
 ## Tests
 

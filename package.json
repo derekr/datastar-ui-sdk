@@ -2,6 +2,7 @@
   "name": "datastar-ui-sdk",
   "version": "1.0.0",
   "private": true,
+  "license": "Beerware",
   "type": "module",
   "scripts": {
     "dev": "tsx watch --include 'src/**/*.css' --import ./src/css-modules/register.ts src/server.ts",
