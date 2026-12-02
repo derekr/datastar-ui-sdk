@@ -48,7 +48,6 @@
   align-items: center;
 }
 
-
 .profile p {
   margin: 0;
 }
@@ -267,7 +266,6 @@
 .status {
   margin: 0;
 }
-
 
 .popover {
   inline-size: min(20rem, calc(100vw - 2rem));

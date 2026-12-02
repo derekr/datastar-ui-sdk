@@ -62,13 +62,28 @@ export function photoCard() {
         </div>
       </r-image-cropper>
       <div class="${s.actions}">
-        <button type="submit" data-slot="button" data-variant="solid" data-attr:disabled="!$photoChosen" data-attr:aria-busy="$savingPhoto ? 'true' : false">Save photo</button>
+        <button
+          type="submit"
+          data-slot="button"
+          data-variant="solid"
+          data-attr:disabled="!$photoChosen"
+          data-attr:aria-busy="$savingPhoto ? 'true' : false"
+        >
+          Save photo
+        </button>
       </div>
     </form>
-    ${custom
-      ? html`<form method="post" action="/profile/photo/remove" data-on:submit__prevent="@post('/profile/photo/remove')" class="${s.actions}">
-          <button type="submit" data-slot="button">Remove photo</button>
-        </form>`
-      : ""}
+    ${
+      custom
+        ? html`<form
+            method="post"
+            action="/profile/photo/remove"
+            data-on:submit__prevent="@post('/profile/photo/remove')"
+            class="${s.actions}"
+          >
+            <button type="submit" data-slot="button">Remove photo</button>
+          </form>`
+        : ""
+    }
   </div>`
 }

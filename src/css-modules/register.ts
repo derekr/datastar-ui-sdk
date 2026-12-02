@@ -17,9 +17,7 @@ function compile(url: string) {
   })
   const classes: Record<string, string> = {}
   for (const [name, entry] of Object.entries(exports)) {
-    const composed = entry.composes.flatMap((c) =>
-      c.type === "dependency" ? [] : [c.name],
-    )
+    const composed = entry.composes.flatMap((c) => (c.type === "dependency" ? [] : [c.name]))
     classes[name] = [entry.name, ...composed].join(" ")
   }
   const named = Object.entries(classes)

@@ -75,8 +75,7 @@ export function rocketPrimitive(tag, primitive, config = {}) {
   rocket(tag, {
     mode: "light",
     renderOnPropChange: false,
-    props: (registry) =>
-      Object.fromEntries(optionKinds.map(([name, kind]) => [name, registry[codecs[kind]]])),
+    props: (registry) => Object.fromEntries(optionKinds.map(([name, kind]) => [name, registry[codecs[kind]]])),
 
     setup({ host, $$, cleanup, defineHostProp }) {
       // Only options written on the host reach the primitive, so its own defaults apply.

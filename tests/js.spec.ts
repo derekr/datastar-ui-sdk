@@ -253,7 +253,9 @@ test.describe("density segmented control", () => {
     const posts: string[] = []
     await page.route("**/preferences/density", (route) => {
       posts.push(route.request().postData() ?? "")
-      return route.continue({ postData: route.request().postData()!.replace('"density":"spacious"', '"density":"huge"') })
+      return route.continue({
+        postData: route.request().postData()!.replace('"density":"spacious"', '"density":"huge"'),
+      })
     })
     const host = page.locator("#density")
     await host.locator("[data-ui-part=item][data-ui-value=spacious]").click()
@@ -283,7 +285,10 @@ test.describe("advanced settings", () => {
 
   test("the number input steps, saves once per commit, and persists", async ({ page }) => {
     const posts: string[] = []
-    page.on("request", (request) => request.url().endsWith("/preferences/sign-out") && posts.push(request.postData() ?? ""))
+    page.on(
+      "request",
+      (request) => request.url().endsWith("/preferences/sign-out") && posts.push(request.postData() ?? ""),
+    )
     await page.locator("#advanced [data-ui-part=trigger]").click()
     const control = page.locator("#sign-out-after-control")
     await expect(control).toHaveAttribute("type", "text")
@@ -501,7 +506,11 @@ test.describe("pause date picker", () => {
 
     await host.locator("[data-ui-part=next]").click()
     const date = nextMonth15()
-    const heading = new Date(`${date}T00:00:00Z`).toLocaleString("en", { month: "long", year: "numeric", timeZone: "UTC" })
+    const heading = new Date(`${date}T00:00:00Z`).toLocaleString("en", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    })
     await expect(host.locator("[data-ui-part=heading]")).toHaveText(heading)
     await expect(host.locator("[data-ui-part=grid]")).toHaveAttribute("aria-label", heading)
     await host.locator(`calendar-day[data-ui-value="${date}"]`).click()
@@ -516,7 +525,10 @@ test.describe("pause date picker", () => {
     await expect(page.locator("#pause-until-input")).toHaveValue(`${date.slice(5, 7)}/15/${date.slice(0, 4)}`)
     await page.locator("#pause-until-trigger").click()
     await expect(page.locator(`#pause-until calendar-day[data-ui-value="${date}"]`)).toBeFocused()
-    await expect(page.locator(`#pause-until calendar-day[data-ui-value="${date}"]`)).toHaveAttribute("aria-selected", "true")
+    await expect(page.locator(`#pause-until calendar-day[data-ui-value="${date}"]`)).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
   })
 
   test("arrow keys cross into the next month, and Clear resumes email", async ({ page }) => {
@@ -540,7 +552,12 @@ test.describe("pause date picker", () => {
 
   test("goes back to the saved date when the server rejects it", async ({ page }) => {
     await page.route("**/notifications/pause", (route) =>
-      route.continue({ postData: route.request().postData()!.replace(/"pauseUntil":"[^"]+"/, '"pauseUntil":"1999-01-01"') }),
+      route.continue({
+        postData: route
+          .request()
+          .postData()!
+          .replace(/"pauseUntil":"[^"]+"/, '"pauseUntil":"1999-01-01"'),
+      }),
     )
     await page.locator("#pause-until-trigger").click()
     await page.keyboard.press("ArrowRight")
@@ -625,7 +642,10 @@ test.describe("accent color picker", () => {
 
   test("a color too light for white text is set back, without saving again", async ({ page }) => {
     const posts: string[] = []
-    page.on("request", (request) => request.url().endsWith("/preferences/accent") && posts.push(request.postData() ?? ""))
+    page.on(
+      "request",
+      (request) => request.url().endsWith("/preferences/accent") && posts.push(request.postData() ?? ""),
+    )
     const input = page.locator("#accent [data-ui-part=input]")
     await input.fill("#fde68a")
     await input.press("Enter")
@@ -646,7 +666,10 @@ test.describe("quiet hours time inputs", () => {
 
   test("arrow keys and typing change a time, which saves once and persists", async ({ page }) => {
     const posts: string[] = []
-    page.on("request", (request) => request.url().endsWith("/notifications/quiet") && posts.push(request.postData() ?? ""))
+    page.on(
+      "request",
+      (request) => request.url().endsWith("/notifications/quiet") && posts.push(request.postData() ?? ""),
+    )
     const start = segments(page, "quiet-start")
     await expect(start).toHaveCount(3)
     await expect(start.nth(0)).toHaveAttribute("aria-label", "hour")
@@ -686,7 +709,9 @@ test.describe("activity toolbar and filter toggles", () => {
   })
 
   const pressed = (page: import("@playwright/test").Page) =>
-    page.locator("#activity-filter [data-ui-part=root]").evaluateAll((els) => els.map((el) => el.getAttribute("aria-pressed")))
+    page
+      .locator("#activity-filter [data-ui-part=root]")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("aria-pressed")))
 
   test("a filter toggle filters in place and keeps the URL in sync", async ({ page }) => {
     await expect(page.locator("#activity-toolbar")).toHaveAttribute("role", "toolbar")
@@ -813,7 +838,9 @@ test.describe("photo upload", () => {
     const avatar = page.locator("#profile-avatar")
     await expect(avatar).toHaveAttribute("data-loading-status", "loaded")
     await expect(avatar.locator("img")).toHaveAttribute("src", /^\/photo\/\d+$/)
-    expect(await avatar.locator("img").evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([256, 256])
+    expect(
+      await avatar.locator("img").evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]),
+    ).toEqual([256, 256])
     await expect(page.locator("#account-avatar img")).toHaveAttribute("src", /^\/photo\/\d+$/)
     await expect(page.locator("#photo-cropper")).toBeHidden()
 
@@ -835,7 +862,9 @@ test.describe("photo upload", () => {
   })
 
   test("the file input rejects other file types", async ({ page }) => {
-    await page.locator("#photo-file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") })
+    await page
+      .locator("#photo-file")
+      .setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") })
     await expect(page.locator("#photo-cropper")).toBeHidden()
     await expect(page.locator("#photo-card button[type=submit]").first()).toBeDisabled()
   })

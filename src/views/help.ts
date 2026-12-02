@@ -34,12 +34,13 @@ export function faq(id: string) {
   const a = accordion(options)
   return html`<r-accordion ${hostOptions(accordion, options)} class="${s.faq}">
     ${questions.map(
-      ({ value, question, answer }) => html`<accordion-item ${part(a, "item", { value })}>
-        <h3 ${part(a, "header", { value })} class="${s.question}">
-          <button ${part(a, "trigger", { value })}>${question}</button>
-        </h3>
-        <accordion-panel ${part(a, "panel", { value })}><p class="${s.answer}">${answer}</p></accordion-panel>
-      </accordion-item>`,
+      ({ value, question, answer }) =>
+        html`<accordion-item ${part(a, "item", { value })}>
+          <h3 ${part(a, "header", { value })} class="${s.question}">
+            <button ${part(a, "trigger", { value })}>${question}</button>
+          </h3>
+          <accordion-panel ${part(a, "panel", { value })}><p class="${s.answer}">${answer}</p></accordion-panel>
+        </accordion-item>`,
     )}
   </r-accordion>`
 }
