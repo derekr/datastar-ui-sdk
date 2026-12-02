@@ -1,0 +1,8 @@
+[build]
+command = "npm run build"
+# Only static files: Netlify refuses a publish directory that holds the server's source.
+publish = "dist/static"
+
+[build.environment]
+# Netlify Server needs Node 24 or later.
+NODE_VERSION = "24"

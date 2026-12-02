@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks"
+
 export type Theme = "system" | "light" | "dark"
 export const themes: Record<Theme, string> = {
   system: "System",
@@ -86,7 +88,7 @@ export function parseAccent(value: unknown): string | null | undefined {
   return 1.05 / (luminance(hex) + 0.05) >= 4.5 ? hex : undefined
 }
 
-type State = {
+export type State = {
   profile: Profile
   theme: Theme
   fontSize: number
@@ -94,7 +96,6 @@ type State = {
   signOutAfter: number
   status: string
   photo: string | null
-  upload: { bytes: Uint8Array; type: string } | null
   password: string
   twoFactor: boolean
   pauseUntil: string | null
@@ -173,15 +174,8 @@ export function sniffImage(bytes: Uint8Array) {
   return undefined
 }
 
-let uploads = 0
-
-export function savePhoto(bytes: Uint8Array, type: string) {
-  state.upload = { bytes, type }
-  state.photo = `/photo/${++uploads}`
-}
-
 export function exportFile() {
-  const { password, upload, ...rest } = state
+  const { password, ...rest } = state
   return JSON.stringify({ exportedAt: new Date().toISOString(), ...rest }, null, 2)
 }
 
@@ -208,7 +202,7 @@ export function parsePauseUntil(value: unknown): string | null | undefined {
   return date >= today() && date <= maxPauseDate() ? date : undefined
 }
 
-function initialState(): State {
+export function initialState(): State {
   return {
     profile: {
       name: "Ada Lovelace",
@@ -223,7 +217,6 @@ function initialState(): State {
     signOutAfter: signOutMinutes.default,
     status: "",
     photo: "/public/avatar.svg",
-    upload: null,
     password: demoPassword,
     twoFactor: false,
     pauseUntil: null,
@@ -240,11 +233,34 @@ function initialState(): State {
   }
 }
 
-export const state: State = initialState()
+const current = new AsyncLocalStorage<State>()
 
-/** Puts every setting back to its starting value. Only the test server exposes it. */
-export function resetState() {
-  Object.assign(state, initialState())
+function active() {
+  const found = current.getStore()
+  if (!found) throw new Error("`state` is only available while handling a request (see src/session.ts)")
+  return found
+}
+
+/**
+ * The visitor's state for the current request. Each visitor has their own copy, loaded and saved
+ * by the session middleware in `src/session.ts`; this proxy forwards to it, so code reads and
+ * writes `state` as a plain object.
+ */
+export const state: State = new Proxy({} as State, {
+  get: (_, key) => Reflect.get(active(), key),
+  set: (_, key, value) => Reflect.set(active(), key, value),
+  has: (_, key) => Reflect.has(active(), key),
+  ownKeys: () => Reflect.ownKeys(active()),
+  getOwnPropertyDescriptor: (_, key) => {
+    const descriptor = Reflect.getOwnPropertyDescriptor(active(), key)
+    // The proxy's target is empty, so every property it reports has to be configurable.
+    return descriptor && { ...descriptor, configurable: true }
+  },
+})
+
+/** Runs `fn` with `value` as `state`. */
+export function withState<T>(value: State, fn: () => T) {
+  return current.run(value, fn)
 }
 
 export function logActivity(text: string) {

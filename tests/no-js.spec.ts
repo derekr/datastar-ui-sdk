@@ -293,3 +293,20 @@ test("photo: a native file input uploads the photo, and the server checks it", a
   await expect(page).toHaveURL(/flash=photo-removed$/)
   await expect(page.locator("#profile-avatar img")).toHaveCount(0)
 })
+
+test("each visitor has their own copy of the account", async ({ page, browser }) => {
+  await page.goto("/?tab=preferences")
+  await page.locator("select[name=theme]").selectOption("dark")
+  await page.locator("form[action='/preferences'] button[type=submit]").click()
+  await expect(page).toHaveURL(/flash=preferences$/)
+  await expect(page.locator("body")).toHaveCSS("color-scheme", "dark")
+
+  const other = await browser.newContext({ javaScriptEnabled: false })
+  const otherPage = await other.newPage()
+  await otherPage.goto("/?tab=preferences")
+  await expect(otherPage.locator("select[name=theme]")).toHaveValue("system")
+  await other.close()
+
+  await page.reload()
+  await expect(page.locator("select[name=theme]")).toHaveValue("dark")
+})
