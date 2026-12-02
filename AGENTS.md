@@ -53,6 +53,13 @@ Split the work three ways:
 - Every new component gets tests in both files: its behavior with JavaScript, and its fallback without. Assert on the attributes ui-sdk writes (`aria-*`, `data-*`) and on what the server saved (reload the page), not on timing.
 - `@playwright/test` is pinned to the Playwright version preinstalled in cloud sessions, so its Chromium needs no download there. Elsewhere, run `npx playwright install chromium` once.
 
+## Lint and format
+
+- [oxlint](https://oxc.rs/docs/guide/usage/linter) and [oxfmt](https://oxc.rs/docs/guide/usage/formatter), configured in `.oxlintrc.json` and `.oxfmtrc.json`. Both skip `public/vendor/` and `.agents/`.
+- `npm run check` runs `format:check`, `lint` and `typecheck`; run it before committing. `npm run format` and `npm run lint:fix` fix what they can.
+- Lint is type-aware (`oxlint --type-aware`, through `oxlint-tsgolint`). The config explains each rule it turns off.
+- `noUncheckedIndexedAccess` is on, so indexing an array or record gives `T | undefined`. Assert with `!` only where the index is known to exist.
+
 ## CSS modules
 
 - Put view styles in `src/views/*.module.css` and import them from TypeScript: `import s from "./x.module.css"`.

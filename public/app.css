@@ -31,7 +31,42 @@ body {
    Their display defaults sit in the ui-sdk layer at zero specificity, like ui-sdk's own, so
    web.css's part layouts (flex items, toast rows) still win. */
 @layer ui-sdk {
-  :where(r-tabs, r-toasts, r-command, r-combobox, r-progress, progress-track, progress-indicator, tooltip-content, combobox-content, combobox-list, combobox-item, combobox-empty, radio-indicator, tabs-panel, switch-thumb, dialog-content, dialog-backdrop, alert-dialog-content, alert-dialog-backdrop, select-label, select-content, select-item, toast-item, toast-title, toast-description, menu-content, menu-separator, command-list, command-item, command-empty, slider-control, slider-track, slider-indicator, slider-thumb) {
+  :where(
+    r-tabs,
+    r-toasts,
+    r-command,
+    r-combobox,
+    r-progress,
+    progress-track,
+    progress-indicator,
+    tooltip-content,
+    combobox-content,
+    combobox-list,
+    combobox-item,
+    combobox-empty,
+    radio-indicator,
+    tabs-panel,
+    switch-thumb,
+    dialog-content,
+    dialog-backdrop,
+    alert-dialog-content,
+    alert-dialog-backdrop,
+    select-label,
+    select-content,
+    select-item,
+    toast-item,
+    toast-title,
+    toast-description,
+    menu-content,
+    menu-separator,
+    command-list,
+    command-item,
+    command-empty,
+    slider-control,
+    slider-track,
+    slider-indicator,
+    slider-thumb
+  ) {
     display: block;
   }
 
@@ -59,7 +94,17 @@ body {
     display: inline-flex;
   }
 
-  :where(r-accordion, r-collapsible, r-number-input, accordion-item, accordion-panel, collapsible-panel, popover-content, drawer-content, checkbox-indicator) {
+  :where(
+    r-accordion,
+    r-collapsible,
+    r-number-input,
+    accordion-item,
+    accordion-panel,
+    collapsible-panel,
+    popover-content,
+    drawer-content,
+    checkbox-indicator
+  ) {
     display: block;
   }
 
@@ -67,7 +112,15 @@ body {
     display: inline-flex;
   }
 
-  :where(r-meter, hover-card-content, date-picker-content, calendar-weekday, calendar-day, meter-track, meter-indicator) {
+  :where(
+    r-meter,
+    hover-card-content,
+    date-picker-content,
+    calendar-weekday,
+    calendar-day,
+    meter-track,
+    meter-indicator
+  ) {
     display: block;
   }
 

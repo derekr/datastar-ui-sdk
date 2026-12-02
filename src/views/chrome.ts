@@ -13,14 +13,56 @@ type Command = { value: string; label: string; group: string; keywords: string; 
 
 export const commands: Command[] = [
   { value: "go:profile", label: "Profile", group: "Go to", keywords: "account name email bio", href: "/?tab=profile" },
-  { value: "go:preferences", label: "Preferences", group: "Go to", keywords: "appearance theme text size font", href: "/?tab=preferences" },
-  { value: "go:notifications", label: "Notifications", group: "Go to", keywords: "email alerts digest", href: "/?tab=notifications" },
+  {
+    value: "go:preferences",
+    label: "Preferences",
+    group: "Go to",
+    keywords: "appearance theme text size font",
+    href: "/?tab=preferences",
+  },
+  {
+    value: "go:notifications",
+    label: "Notifications",
+    group: "Go to",
+    keywords: "email alerts digest",
+    href: "/?tab=notifications",
+  },
   { value: "go:activity", label: "Activity", group: "Go to", keywords: "history log", href: "/?tab=activity" },
-  { value: "edit-profile", label: "Edit profile", group: "Actions", keywords: "name email bio rename", href: "/profile/edit" },
-  { value: "theme:light", label: "Use light theme", group: "Actions", keywords: "appearance color mode", href: "/?tab=preferences" },
-  { value: "theme:dark", label: "Use dark theme", group: "Actions", keywords: "appearance color mode night", href: "/?tab=preferences" },
-  { value: "theme:system", label: "Use system theme", group: "Actions", keywords: "appearance color mode auto", href: "/?tab=preferences" },
-  { value: "clear-activity", label: "Clear activity history", group: "Actions", keywords: "delete remove history log", href: "/activity/clear" },
+  {
+    value: "edit-profile",
+    label: "Edit profile",
+    group: "Actions",
+    keywords: "name email bio rename",
+    href: "/profile/edit",
+  },
+  {
+    value: "theme:light",
+    label: "Use light theme",
+    group: "Actions",
+    keywords: "appearance color mode",
+    href: "/?tab=preferences",
+  },
+  {
+    value: "theme:dark",
+    label: "Use dark theme",
+    group: "Actions",
+    keywords: "appearance color mode night",
+    href: "/?tab=preferences",
+  },
+  {
+    value: "theme:system",
+    label: "Use system theme",
+    group: "Actions",
+    keywords: "appearance color mode auto",
+    href: "/?tab=preferences",
+  },
+  {
+    value: "clear-activity",
+    label: "Clear activity history",
+    group: "Actions",
+    keywords: "delete remove history log",
+    href: "/activity/clear",
+  },
 ]
 
 export function searchCommands(query: string) {
@@ -36,9 +78,10 @@ export function commandList(results: Command[]) {
   const c = command(paletteCommand)
   return html`<command-list ${part(c, "list")}>
     ${results.map(
-      (item) => html`<command-item ${part(c, "item", { value: item.value, label: item.label })}>
-        <span>${item.label}</span><span class="${s.group}">${item.group}</span>
-      </command-item>`,
+      (item) =>
+        html`<command-item ${part(c, "item", { value: item.value, label: item.label })}>
+          <span>${item.label}</span><span class="${s.group}">${item.group}</span>
+        </command-item>`,
     )}
   </command-list>`
 }
@@ -82,8 +125,7 @@ export function accountCardBody() {
   const { name, email, showEmail, interests: picked } = state.profile
   return html`<div id="account-card-body" class="${s.accountCard}">
     <p class="${s.cardName}">${name}</p>
-    ${state.status ? html`<p>${state.status}</p>` : ""}
-    ${showEmail ? html`<p class="${s.muted}">${email}</p>` : ""}
+    ${state.status ? html`<p>${state.status}</p>` : ""} ${showEmail ? html`<p class="${s.muted}">${email}</p>` : ""}
     ${picked.length ? html`<p class="${s.muted}">${picked.map((key) => interests[key]).join(" · ")}</p>` : ""}
   </div>`
 }
@@ -94,7 +136,9 @@ function accountCard() {
   const options = { id: "account-card", delay: 300 }
   const h = hoverCard(options)
   return html`<r-hover-card ${hostOptions(hoverCard, options)}>
-    <a href="/?tab=profile" class="${s.accountName}" ${part(h, "trigger")}><span id="account-name">${state.profile.name}</span></a>
+    <a href="/?tab=profile" class="${s.accountName}" ${part(h, "trigger")}
+      ><span id="account-name">${state.profile.name}</span></a
+    >
     <hover-card-content ${part(h, "content", { side: "bottom", align: "end", sideOffset: 8 })}>
       ${accountCardBody()}
     </hover-card-content>
@@ -114,12 +158,12 @@ function accountMenu() {
       ${userAvatar("account-avatar", state.profile.name, state.photo)}
     </a>
     <menu-content ${part(m, "content", { align: "end", sideOffset: 6 })}>
-      ${tab("profile", "Profile")}
-      ${tab("preferences", "Preferences")}
-      ${tab("notifications", "Notifications")}
+      ${tab("profile", "Profile")} ${tab("preferences", "Preferences")} ${tab("notifications", "Notifications")}
       <menu-separator ${part(m, "separator")}></menu-separator>
       <form method="post" action="/logout" data-on:submit__prevent="@post('/logout')">
-        <button type="submit" ${part(m, "item", { value: "logout", label: "Sign out", destructive: true })}>Sign out</button>
+        <button type="submit" ${part(m, "item", { value: "logout", label: "Sign out", destructive: true })}>
+          Sign out
+        </button>
       </form>
     </menu-content>
   </r-menu>`
@@ -142,10 +186,12 @@ export function searchPage(query: string) {
       <input data-slot="input" id="search-query" name="q" value="${query}" />
       <button type="submit" data-slot="button" data-variant="solid">Search</button>
     </form>
-    ${results.length
-      ? html`<ul class="${s.results}">
-          ${results.map((item) => html`<li><a href="${item.href}">${item.label}</a> <span class="${s.group}">${item.group}</span></li>`)}
-        </ul>`
-      : html`<p>No matching settings.</p>`}
+    ${
+      results.length
+        ? html`<ul class="${s.results}">
+            ${results.map((item) => html`<li><a href="${item.href}">${item.label}</a> <span class="${s.group}">${item.group}</span></li>`)}
+          </ul>`
+        : html`<p>No matching settings.</p>`
+    }
   </div>`
 }

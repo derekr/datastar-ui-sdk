@@ -39,7 +39,7 @@ function dispatch(target, type, detail, cancel) {
     bubbles: false,
   })
   if (!target.dispatchEvent(event)) cancel?.()
-  if (waiting.length) return Promise.all(waiting).then((values) => values.at(-1))
+  return waiting.length ? Promise.all(waiting).then((values) => values.at(-1)) : undefined
 }
 
 const eventName = (key) => (key.startsWith("on") ? key.slice(2) : key).toLowerCase()
@@ -75,8 +75,7 @@ export function rocketPrimitive(tag, primitive, config = {}) {
   rocket(tag, {
     mode: "light",
     renderOnPropChange: false,
-    props: (registry) =>
-      Object.fromEntries(optionKinds.map(([name, kind]) => [name, registry[codecs[kind]]])),
+    props: (registry) => Object.fromEntries(optionKinds.map(([name, kind]) => [name, registry[codecs[kind]]])),
 
     setup({ host, $$, cleanup, defineHostProp }) {
       // Only options written on the host reach the primitive, so its own defaults apply.
@@ -204,7 +203,7 @@ export function rocketPrimitive(tag, primitive, config = {}) {
         for (const record of records) {
           for (const node of record.removedNodes) {
             if (node.nodeType !== 1) continue
-            for (const part of [...parts.values()]) {
+            for (const part of parts.values()) {
               if (part.el !== host && !host.contains(part.el)) remove(part)
             }
           }
@@ -238,7 +237,7 @@ export function rocketPrimitive(tag, primitive, config = {}) {
       cleanup(() => {
         children.disconnect()
         options$.disconnect()
-        for (const part of [...parts.values()]) remove(part)
+        for (const part of parts.values()) remove(part)
         instance.destroy()
       })
     },

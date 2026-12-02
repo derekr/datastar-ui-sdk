@@ -29,7 +29,13 @@ function timeField(id: string, name: string, label: string, value: string) {
           : html`<span ${part(t, "segment", { segment })} data-ui-key="${segment.key}">${segment.text}</span>`,
       )}
     </r-time-input>
-    <input type="time" name="quiet${name[0]!.toUpperCase()}${name.slice(1)}" value="${value}" aria-labelledby="${id}-label" data-fallback-for="r-time-input" />
+    <input
+      type="time"
+      name="quiet${name[0]!.toUpperCase()}${name.slice(1)}"
+      value="${value}"
+      aria-labelledby="${id}-label"
+      data-fallback-for="r-time-input"
+    />
   </div>`
 }
 
@@ -39,8 +45,7 @@ export function quietHours() {
   return html`<fieldset class="${s.quiet}">
     <legend data-slot="field-label">Quiet hours</legend>
     <div class="${s.row}">
-      ${timeField("quiet-start", "start", "From", start)}
-      ${timeField("quiet-end", "end", "To", end)}
+      ${timeField("quiet-start", "start", "From", start)} ${timeField("quiet-end", "end", "To", end)}
     </div>
     <p class="${s.muted}">We hold email sent between these times until they end.</p>
   </fieldset>`

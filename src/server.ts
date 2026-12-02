@@ -101,7 +101,7 @@ const flashes = {
 } as const
 type FlashKey = keyof typeof flashes
 
-const errors = {
+const errorMessages = {
   "wrong-password": "Your current password isn't right",
   "short-password": "Use at least 10 characters",
   "same-password": "Pick a password you haven't used",
@@ -110,7 +110,7 @@ const errors = {
   "bad-photo": "Choose a PNG, JPEG, WebP or GIF image",
   "big-photo": "Choose an image up to 2 MB",
 } as const
-type ErrorKey = keyof typeof errors
+type ErrorKey = keyof typeof errorMessages
 
 function redirectWithError(c: Context, tab: Tab, key: ErrorKey) {
   return c.redirect(`/?tab=${tab}&error=${key}`, 303)
@@ -138,8 +138,8 @@ app.get("/", (c) => {
         flash:
           flashKey && flashKey in flashes
             ? flash(flashes[flashKey as FlashKey])
-            : errorKey && errorKey in errors
-              ? flash(errors[errorKey as ErrorKey], "error")
+            : errorKey && errorKey in errorMessages
+              ? flash(errorMessages[errorKey as ErrorKey], "error")
               : "",
       },
       settingsPage(isTab(tab) ? tab : "profile", parsePage(c.req.query("page"), filterOf(c)), filterOf(c)),
@@ -195,7 +195,9 @@ app.post("/preferences", async (c) => {
     const accent = parseAccent(body.accent)
     if (accent !== undefined) state.accent = accent
     state.signOutAfter = parseSignOutAfter(signOutAfter) ?? state.signOutAfter
-    logActivity(`Appearance set to ${themes[state.theme]}, ${state.fontSize} px, ${densities[state.density].toLowerCase()}`)
+    logActivity(
+      `Appearance set to ${themes[state.theme]}, ${state.fontSize} px, ${densities[state.density].toLowerCase()}`,
+    )
     return redirectWithFlash(c, "preferences", "preferences")
   }
   const read = await SSE.readSignals(c.req.raw)
@@ -222,7 +224,10 @@ app.post("/preferences/font-size", async (c) => {
     if (size === undefined) {
       sse.patchSignals(JSON.stringify({ fontSize: state.fontSize }))
       sse.executeScript(setQuietly("font-size", "setValue", state.fontSize))
-      sse.patchElements(String(flash("Pick a size between 12 and 18 px", "error")), { selector: "#flashes", mode: "append" })
+      sse.patchElements(String(flash("Pick a size between 12 and 18 px", "error")), {
+        selector: "#flashes",
+        mode: "append",
+      })
       return
     }
     state.fontSize = size
@@ -239,12 +244,18 @@ app.post("/preferences/density", async (c) => {
     if (!isDensity(density)) {
       sse.patchSignals(JSON.stringify({ density: state.density }))
       sse.executeScript(setQuietly("density", "setValue", state.density))
-      sse.patchElements(String(flash("Pick compact, comfortable or spacious", "error")), { selector: "#flashes", mode: "append" })
+      sse.patchElements(String(flash("Pick compact, comfortable or spacious", "error")), {
+        selector: "#flashes",
+        mode: "append",
+      })
       return
     }
     state.density = density
     logActivity(`Density set to ${densities[density].toLowerCase()}`)
-    sse.patchElements(String(flash(`Density set to ${densities[density].toLowerCase()}`)), { selector: "#flashes", mode: "append" })
+    sse.patchElements(String(flash(`Density set to ${densities[density].toLowerCase()}`)), {
+      selector: "#flashes",
+      mode: "append",
+    })
   })
 })
 
@@ -276,7 +287,10 @@ app.post("/preferences/sign-out", async (c) => {
       const { min, max, step } = signOutMinutes
       sse.patchSignals(JSON.stringify({ signOutAfter: state.signOutAfter }))
       sse.executeScript(setQuietly("sign-out-after", "setValue", state.signOutAfter))
-      sse.patchElements(String(flash(`Pick ${min} to ${max} minutes, in steps of ${step}`, "error")), { selector: "#flashes", mode: "append" })
+      sse.patchElements(String(flash(`Pick ${min} to ${max} minutes, in steps of ${step}`, "error")), {
+        selector: "#flashes",
+        mode: "append",
+      })
       return
     }
     state.signOutAfter = minutes
@@ -302,14 +316,20 @@ app.post("/profile/status", async (c) => {
   }
   return SSE.stream(async (sse) => {
     if (!valid) {
-      sse.patchElements(String(flash(`Keep it under ${statusMaxLength} characters`, "error")), { selector: "#flashes", mode: "append" })
+      sse.patchElements(String(flash(`Keep it under ${statusMaxLength} characters`, "error")), {
+        selector: "#flashes",
+        mode: "append",
+      })
       return
     }
     sse.patchElements(String(await profileCard(state.profile)))
     sse.patchSignals(JSON.stringify({ statusOpen: false }))
     sse.patchElements(String(await accountCardBody()))
     patchStorage(sse)
-    sse.patchElements(String(flash(status ? flashes.status : "Status cleared")), { selector: "#flashes", mode: "append" })
+    sse.patchElements(String(flash(status ? flashes.status : "Status cleared")), {
+      selector: "#flashes",
+      mode: "append",
+    })
   })
 })
 
@@ -356,7 +376,7 @@ app.post("/notifications/pause", async (c) => {
     if (date === undefined) {
       sse.patchSignals(JSON.stringify({ pauseUntil: state.pauseUntil }))
       sse.executeScript(setQuietly("pause-until", "setValue", state.pauseUntil))
-      appendFlash(sse, errors["bad-date"], "error")
+      appendFlash(sse, errorMessages["bad-date"], "error")
       return
     }
     state.pauseUntil = date
@@ -370,7 +390,9 @@ app.post("/notifications/pause", async (c) => {
 // changed field back.
 app.post("/notifications/quiet", async (c) => {
   const read = await SSE.readSignals(c.req.raw)
-  const incoming = (read.success ? read.signals.quietHours : undefined) as { start?: unknown; end?: unknown } | undefined
+  const incoming = (read.success ? read.signals.quietHours : undefined) as
+    | { start?: unknown; end?: unknown }
+    | undefined
   const start = parseTime(incoming?.start)
   const end = parseTime(incoming?.end)
   return SSE.stream(async (sse) => {
@@ -378,7 +400,9 @@ app.post("/notifications/quiet", async (c) => {
     const saved = state.quietHours ?? { start: "22:00", end: "07:00" }
     if (!start || !end || start === end) {
       sse.patchSignals(JSON.stringify({ quietHours: saved }))
-      sse.executeScript(`${setQuietly("quiet-start", "setValue", saved.start)}; ${setQuietly("quiet-end", "setValue", saved.end)}`)
+      sse.executeScript(
+        `${setQuietly("quiet-start", "setValue", saved.start)}; ${setQuietly("quiet-end", "setValue", saved.end)}`,
+      )
       appendFlash(sse, "Quiet hours need different start and end times", "error")
       return
     }
@@ -400,7 +424,9 @@ app.get("/photo/:version", (c) => {
 // A save replaces the photo card and both avatars whole: each holds a component host.
 async function patchPhoto(sse: SSE) {
   sse.patchElements(String(await photoCard()), { mode: "replace" })
-  sse.patchElements(String(await userAvatar("profile-avatar", state.profile.name, state.photo, "large")), { mode: "replace" })
+  sse.patchElements(String(await userAvatar("profile-avatar", state.profile.name, state.photo, "large")), {
+    mode: "replace",
+  })
   sse.patchElements(String(await userAvatar("account-avatar", state.profile.name, state.photo)), { mode: "replace" })
   patchStorage(sse)
 }
@@ -425,7 +451,7 @@ app.post("/profile/photo", async (c) => {
   if (!isDatastar(c)) return error ? redirectWithError(c, "profile", error) : redirectWithFlash(c, "profile", "photo")
   return SSE.stream(async (sse) => {
     if (error) {
-      appendFlash(sse, errors[error], "error")
+      appendFlash(sse, errorMessages[error], "error")
       return
     }
     await patchPhoto(sse)
@@ -449,16 +475,23 @@ app.post("/password", async (c) => {
   const current = String(body.currentPassword ?? "")
   const next = String(body.newPassword ?? "")
   const error: ErrorKey | undefined =
-    current !== state.password ? "wrong-password" : next.length < 10 ? "short-password" : next === current ? "same-password" : undefined
+    current !== state.password
+      ? "wrong-password"
+      : next.length < 10
+        ? "short-password"
+        : next === current
+          ? "same-password"
+          : undefined
   if (!error) {
     state.password = next
     logActivity("Changed password")
   }
-  if (!isDatastar(c)) return error ? redirectWithError(c, "profile", error) : redirectWithFlash(c, "profile", "password")
+  if (!isDatastar(c))
+    return error ? redirectWithError(c, "profile", error) : redirectWithFlash(c, "profile", "password")
   return SSE.stream(async (sse) => {
     await latency()
     if (error) {
-      appendFlash(sse, errors[error], "error")
+      appendFlash(sse, errorMessages[error], "error")
       return
     }
     sse.executeScript("document.getElementById('password-form')?.reset()")
@@ -474,12 +507,13 @@ app.post("/two-factor", async (c) => {
     state.twoFactor = true
     logActivity("Turned on two-factor authentication")
   }
-  if (!isDatastar(c)) return valid ? redirectWithFlash(c, "profile", "two-factor-on") : redirectWithError(c, "profile", "wrong-code")
+  if (!isDatastar(c))
+    return valid ? redirectWithFlash(c, "profile", "two-factor-on") : redirectWithError(c, "profile", "wrong-code")
   return SSE.stream(async (sse) => {
     await latency()
     if (!valid) {
       sse.executeScript(setQuietly("two-factor-otp", "setValue", ""))
-      appendFlash(sse, errors["wrong-code"], "error")
+      appendFlash(sse, errorMessages["wrong-code"], "error")
       return
     }
     sse.patchElements(String(await twoFactorSection()), { mode: "replace" })
@@ -506,12 +540,18 @@ app.post("/notifications/digest", async (c) => {
     if (!isDigestFrequency(digest)) {
       sse.patchSignals(JSON.stringify({ digest: state.digest }))
       sse.executeScript(setQuietly("digest", "setValue", state.digest))
-      sse.patchElements(String(flash("Pick daily, weekly or monthly", "error")), { selector: "#flashes", mode: "append" })
+      sse.patchElements(String(flash("Pick daily, weekly or monthly", "error")), {
+        selector: "#flashes",
+        mode: "append",
+      })
       return
     }
     state.digest = digest
     logActivity(`Digest set to ${digestFrequencies[digest].toLowerCase()}`)
-    sse.patchElements(String(flash(`Digest set to ${digestFrequencies[digest].toLowerCase()}`)), { selector: "#flashes", mode: "append" })
+    sse.patchElements(String(flash(`Digest set to ${digestFrequencies[digest].toLowerCase()}`)), {
+      selector: "#flashes",
+      mode: "append",
+    })
   })
 })
 
@@ -534,7 +574,9 @@ app.post("/export", (c) => {
     }
     logActivity("Exported data")
     patchStorage(sse)
-    sse.patchElements('<p id="export-result" data-show="!$exporting"><a href="/export/download" download>Download acme-export.json</a></p>')
+    sse.patchElements(
+      '<p id="export-result" data-show="!$exporting"><a href="/export/download" download>Download acme-export.json</a></p>',
+    )
     sse.patchElements(String(flash("Export ready")), { selector: "#flashes", mode: "append" })
   })
 })

@@ -176,7 +176,10 @@ rocketPrimitive("r-pagination", pagination, {
     const href = (page) => `?tab=activity${filter && filter !== "all" ? `&filter=${filter}` : ""}&page=${page}`
     const update = () => {
       const { page, pageCount } = instance.get()
-      for (const [slot, target] of [["previous", page - 1], ["next", page + 1]]) {
+      for (const [slot, target] of [
+        ["previous", page - 1],
+        ["next", page + 1],
+      ]) {
         const el = host.querySelector(`[data-ui-part="${slot}"]`)
         if (target >= 1 && target <= pageCount) el?.setAttribute("href", href(target))
         else el?.removeAttribute("href")
@@ -229,7 +232,8 @@ rocketPrimitive("r-date-picker", datePicker, {
 })
 
 rocketPrimitive("r-number-input", numberInput, {
-  values: (host) => (host.hasAttribute("default-value") ? { defaultValue: Number(host.getAttribute("default-value")) } : {}),
+  values: (host) =>
+    host.hasAttribute("default-value") ? { defaultValue: Number(host.getAttribute("default-value")) } : {},
 })
 
 // The server writes a title for browsers without JS; once bound, the tooltip replaces it.
@@ -261,9 +265,7 @@ rocketPrimitive("r-combobox", combobox, {
           el.querySelector("[data-chip-label]").textContent = labels.get(value) ?? value
           const remove = el.querySelector("[data-chip-remove]")
           remove.setAttribute("aria-label", `Remove ${labels.get(value) ?? value}`)
-          remove.addEventListener("click", () =>
-            instance.api.setValue(chosen.filter((other) => other !== value)),
-          )
+          remove.addEventListener("click", () => instance.api.setValue(chosen.filter((other) => other !== value)))
           return el
         }),
       )

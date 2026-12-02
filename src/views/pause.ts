@@ -9,7 +9,13 @@ const weekStartsOn = 0
 const utc = (date: string) => new Date(`${date}T00:00:00Z`)
 const monthName = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" })
 const weekdayName = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" })
-const longDate = new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })
+const longDate = new Intl.DateTimeFormat("en", {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+})
 
 export function pauseStatus(date: string | null) {
   return html`<p id="pause-status" class="${s.status}">
@@ -59,9 +65,10 @@ export function pauseControl() {
           </calendar-weekdays>
           <calendar-weeks data-weeks>
             ${weeks.map(
-              (week) => html`<calendar-week ${part(d, "week")}>
-                ${week.map((date) => html`<calendar-day ${part(d, "day", { value: date, offset: 0 })}>${Number(date.slice(8))}</calendar-day>`)}
-              </calendar-week>`,
+              (week) =>
+                html`<calendar-week ${part(d, "week")}>
+                  ${week.map((date) => html`<calendar-day ${part(d, "day", { value: date, offset: 0 })}>${Number(date.slice(8))}</calendar-day>`)}
+                </calendar-week>`,
             )}
           </calendar-weeks>
         </calendar-grid>

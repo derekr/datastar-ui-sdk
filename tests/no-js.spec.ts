@@ -70,7 +70,12 @@ test("search: the palette trigger links to a search page with result links", asy
   await expect(page).toHaveURL(/\/search$/)
   await page.locator("#search-query").fill("theme")
   await page.locator("form[action='/search'] button").click()
-  await expect(page.locator("main li a")).toHaveText(["Preferences", "Use light theme", "Use dark theme", "Use system theme"])
+  await expect(page.locator("main li a")).toHaveText([
+    "Preferences",
+    "Use light theme",
+    "Use dark theme",
+    "Use system theme",
+  ])
 })
 
 test("clear history: the alert dialog trigger links to a confirmation page", async ({ page }) => {
@@ -234,7 +239,9 @@ test("preferences: the accent is a native color field", async ({ page }) => {
   await page.locator("form[action='/preferences'] button[type=submit]").click()
   await expect(page).toHaveURL(/flash=preferences$/)
   await expect(page.locator("input[type=color][name=accent]")).toHaveValue("#be123c")
-  expect(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue("--ui-primary").trim())).toBe("#be123c")
+  expect(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue("--ui-primary").trim())).toBe(
+    "#be123c",
+  )
 })
 
 test("notifications: quiet hours are native time fields", async ({ page }) => {

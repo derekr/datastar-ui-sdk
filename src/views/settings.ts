@@ -64,15 +64,19 @@ export function isTab(value: unknown): value is Tab {
 
 export function profileCard(profile: Profile, status = state.status) {
   return html`<div id="profile-card">
-      <p class="${s.name}">${profile.name}</p>
-      ${status ? html`<p class="${s.status}" data-profile-status>${status}</p>` : ""}
-      <p class="${s.muted}">${profile.email}${profile.showEmail ? "" : html` · <span data-email-hidden>hidden from others</span>`}</p>
-      <p>${profile.bio}</p>
-      ${profile.interests.length
+    <p class="${s.name}">${profile.name}</p>
+    ${status ? html`<p class="${s.status}" data-profile-status>${status}</p>` : ""}
+    <p class="${s.muted}">
+      ${profile.email}${profile.showEmail ? "" : html` · <span data-email-hidden>hidden from others</span>`}
+    </p>
+    <p>${profile.bio}</p>
+    ${
+      profile.interests.length
         ? html`<ul class="${s.tags}" aria-label="Interests">
             ${profile.interests.map((key) => html`<li class="${s.tag}">${interests[key]}</li>`)}
           </ul>`
-        : ""}
+        : ""
+    }
   </div>`
 }
 
@@ -81,8 +85,17 @@ export function infoTip(id: string, label: string, hint: string) {
   const t = tooltip({ id })
   return html`<r-tooltip ${hostOptions(tooltip, { id })}>
     <button ${part(t, "trigger")} aria-label="${label}" title="${hint}" class="${s.info}">
-      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path>
+      <svg
+        viewBox="0 0 24 24"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="10"></circle>
+        <path d="M12 16v-4M12 8h.01"></path>
       </svg>
     </button>
     <tooltip-content ${part(t, "content", { sideOffset: 6 })}>${hint}</tooltip-content>
@@ -105,24 +118,31 @@ function interestsField(chosen: string[]) {
       <combobox-content ${part(c, "content")}>
         <combobox-list ${part(c, "list")}>
           ${Object.entries(interests).map(
-            ([value, label]) => html`<combobox-item ${part(c, "item", { value, label })}>
-              ${label}<combobox-item-indicator ${part(c, "item-indicator", { item: value })}></combobox-item-indicator>
-            </combobox-item>`,
+            ([value, label]) =>
+              html`<combobox-item ${part(c, "item", { value, label })}>
+                ${label}<combobox-item-indicator
+                  ${part(c, "item-indicator", { item: value })}
+                ></combobox-item-indicator>
+              </combobox-item>`,
           )}
         </combobox-list>
         <combobox-empty ${part(c, "empty", { stash: true })}>No matching interests.</combobox-empty>
       </combobox-content>
-      <div data-value-inputs>
-        ${chosen.map((value) => html`<input ${part(c, "value-input", { value })} />`)}
-      </div>
+      <div data-value-inputs>${chosen.map((value) => html`<input ${part(c, "value-input", { value })} />`)}</div>
       <template data-chip>
-        <li class="${s.chip}"><span data-chip-label></span><button type="button" data-chip-remove aria-label="Remove"></button></li>
+        <li class="${s.chip}">
+          <span data-chip-label></span><button type="button" data-chip-remove aria-label="Remove"></button>
+        </li>
       </template>
     </r-combobox>
     <fieldset data-fallback-for="r-combobox" class="${s.fallbackChoices}">
       <legend data-slot="field-label">Interests</legend>
       ${Object.entries(interests).map(
-        ([value, label]) => html`<label><input type="checkbox" name="interests" value="${value}" ${chosen.includes(value) ? "checked" : ""} /> ${label}</label>`,
+        ([value, label]) =>
+          html`<label
+            ><input type="checkbox" name="interests" value="${value}" ${chosen.includes(value) ? "checked" : ""} />
+            ${label}</label
+          >`,
       )}
     </fieldset>
     <p data-slot="field-description">Up to 5.</p>
@@ -173,28 +193,59 @@ export function profileForm(profile: Profile, inDialog: DialogInstance | null, e
   >
     <div data-slot="field">
       <label data-slot="field-label" for="profile-name">Name</label>
-      <input data-slot="input" id="profile-name" name="name" value="${profile.name}" required maxlength="60" autocomplete="name" />
+      <input
+        data-slot="input"
+        id="profile-name"
+        name="name"
+        value="${profile.name}"
+        required
+        maxlength="60"
+        autocomplete="name"
+      />
       ${error("name")}
     </div>
     <div data-slot="field">
       <label data-slot="field-label" for="profile-email">Email</label>
-      <input data-slot="input" id="profile-email" name="email" type="email" value="${profile.email}" required autocomplete="email" />
+      <input
+        data-slot="input"
+        id="profile-email"
+        name="email"
+        type="email"
+        value="${profile.email}"
+        required
+        autocomplete="email"
+      />
       ${error("email")}
     </div>
     <div data-slot="field">
       <label data-slot="field-label" for="profile-bio">Bio</label>
-      <textarea data-slot="textarea" id="profile-bio" name="bio" maxlength="160" rows="3" aria-describedby="profile-bio-hint">${profile.bio}</textarea>
+      <textarea
+        data-slot="textarea"
+        id="profile-bio"
+        name="bio"
+        maxlength="160"
+        rows="3"
+        aria-describedby="profile-bio-hint"
+      >
+${profile.bio}</textarea>
       <p data-slot="field-description" id="profile-bio-hint">Up to 160 characters.</p>
       ${error("bio")}
     </div>
-    ${interestsField(profile.interests)}
-    ${error("interests")}
-    ${showEmailField(profile.showEmail)}
+    ${interestsField(profile.interests)} ${error("interests")} ${showEmailField(profile.showEmail)}
     <div class="${s.actions}">
-      ${inDialog
-        ? html`<button ${part(inDialog, "close")}>Cancel</button>`
-        : html`<a href="/?tab=profile" data-slot="button">Cancel</a>`}
-      <button type="submit" data-slot="button" data-variant="solid" data-attr:aria-busy="$savingProfile ? 'true' : false">Save</button>
+      ${
+        inDialog
+          ? html`<button ${part(inDialog, "close")}>Cancel</button>`
+          : html`<a href="/?tab=profile" data-slot="button">Cancel</a>`
+      }
+      <button
+        type="submit"
+        data-slot="button"
+        data-variant="solid"
+        data-attr:aria-busy="$savingProfile ? 'true' : false"
+      >
+        Save
+      </button>
     </div>
   </form>`
 }
@@ -204,34 +255,33 @@ function profilePanel() {
   const d = dialog(options)
   // The trigger is a link to the full edit page; with the dialog bound, it opens in place.
   // The server closes it after a save by patching $editOpen to false.
-  return html`<div class="${s.stack}"><div class="${s.card}">
-    <div class="${s.cardHeader}">
-      <h2>Profile</h2>
-      <div class="${s.headerActions}">
-      ${statusPopover(state.status)}
-      <r-dialog
-        ${hostOptions(dialog, options)}
-        data-on:openchange="$editOpen = evt.detail.value"
-        data-effect="$editOpen || el.api?.close()"
-      >
-        <a href="/profile/edit" data-enhance ${part(d, "trigger")}>Edit profile</a>
-        <dialog-backdrop ${part(d, "backdrop")}></dialog-backdrop>
-        <dialog-content ${part(d, "content")} class="${s.dialog}">
-          <h2 ${part(d, "title")}>Edit profile</h2>
-          <p ${part(d, "description")}>Changes show on your profile as soon as you save.</p>
-          ${profileForm(state.profile, d)}
-        </dialog-content>
-      </r-dialog>
+  return html`<div class="${s.stack}">
+    <div class="${s.card}">
+      <div class="${s.cardHeader}">
+        <h2>Profile</h2>
+        <div class="${s.headerActions}">
+          ${statusPopover(state.status)}
+          <r-dialog
+            ${hostOptions(dialog, options)}
+            data-on:openchange="$editOpen = evt.detail.value"
+            data-effect="$editOpen || el.api?.close()"
+          >
+            <a href="/profile/edit" data-enhance ${part(d, "trigger")}>Edit profile</a>
+            <dialog-backdrop ${part(d, "backdrop")}></dialog-backdrop>
+            <dialog-content ${part(d, "content")} class="${s.dialog}">
+              <h2 ${part(d, "title")}>Edit profile</h2>
+              <p ${part(d, "description")}>Changes show on your profile as soon as you save.</p>
+              ${profileForm(state.profile, d)}
+            </dialog-content>
+          </r-dialog>
+        </div>
+      </div>
+      <div class="${s.profile}">
+        ${userAvatar("profile-avatar", state.profile.name, state.photo, "large")} ${profileCard(state.profile)}
       </div>
     </div>
-    <div class="${s.profile}">
-      ${userAvatar("profile-avatar", state.profile.name, state.photo, "large")}
-      ${profileCard(state.profile)}
-    </div>
-  </div>
-  ${photoCard()}
-  ${securityCard()}
-  ${exportCard()}</div>`
+    ${photoCard()} ${securityCard()} ${exportCard()}
+  </div>`
 }
 
 /** The status form, in the popover and on the /profile/status page. */
@@ -245,14 +295,30 @@ export function statusForm(status: string, inPopover: ReturnType<typeof popover>
   >
     <div data-slot="field">
       <label data-slot="field-label" for="${inPopover ? "status-input" : "status-page-input"}">Status</label>
-      <input data-slot="input" id="${inPopover ? "status-input" : "status-page-input"}" name="status" value="${status}" maxlength="${statusMaxLength}" placeholder="What are you working on?" />
+      <input
+        data-slot="input"
+        id="${inPopover ? "status-input" : "status-page-input"}"
+        name="status"
+        value="${status}"
+        maxlength="${statusMaxLength}"
+        placeholder="What are you working on?"
+      />
       <p data-slot="field-description">Leave it empty to clear it.</p>
     </div>
     <div class="${s.actions}">
-      ${inPopover
-        ? html`<button ${part(inPopover, "close")}>Cancel</button>`
-        : html`<a href="/?tab=profile" data-slot="button">Cancel</a>`}
-      <button type="submit" data-slot="button" data-variant="solid" data-attr:aria-busy="$savingStatus ? 'true' : false">Save</button>
+      ${
+        inPopover
+          ? html`<button ${part(inPopover, "close")}>Cancel</button>`
+          : html`<a href="/?tab=profile" data-slot="button">Cancel</a>`
+      }
+      <button
+        type="submit"
+        data-slot="button"
+        data-variant="solid"
+        data-attr:aria-busy="$savingStatus ? 'true' : false"
+      >
+        Save
+      </button>
     </div>
   </form>`
 }
@@ -302,7 +368,14 @@ function exportCard() {
         <h2>Your data</h2>
         <p class="${s.muted}">Download your profile, settings and activity as JSON.</p>
       </div>
-      <button type="submit" data-slot="button" data-attr:disabled="$exporting" data-attr:aria-busy="$exporting ? 'true' : false">Export data</button>
+      <button
+        type="submit"
+        data-slot="button"
+        data-attr:disabled="$exporting"
+        data-attr:aria-busy="$exporting ? 'true' : false"
+      >
+        Export data
+      </button>
     </div>
     <r-progress
       ${hostOptions(progress, options)}
@@ -312,7 +385,9 @@ function exportCard() {
       class="${s.progress}"
     >
       <span ${part(p, "label")}>Preparing export</span>
-      <progress-track ${part(p, "track")}><progress-indicator ${part(p, "indicator")}></progress-indicator></progress-track>
+      <progress-track ${part(p, "track")}
+        ><progress-indicator ${part(p, "indicator")}></progress-indicator
+      ></progress-track>
       <span class="${s.muted}" data-text="$exportProgress + '%'"></span>
     </r-progress>
     <p id="export-result" data-show="!$exporting"></p>
@@ -327,7 +402,9 @@ function storageMeter() {
   const m = meter({ ...options, getValueLabel: (value: number) => `${value} KB of ${storageQuotaKb} KB` })
   return html`<r-meter ${hostOptions(meter, options)} ${part(m, "root")} data-attr:value="$storageKb">
     <span ${part(m, "label")}>Storage used</span>
-    <span ${part(m, "value")} data-text="$storageKb + ' KB of ${storageQuotaKb} KB'">${used} KB of ${storageQuotaKb} KB</span>
+    <span ${part(m, "value")} data-text="$storageKb + ' KB of ${storageQuotaKb} KB'"
+      >${used} KB of ${storageQuotaKb} KB</span
+    >
     <meter-track ${part(m, "track")}><meter-indicator ${part(m, "indicator")}></meter-indicator></meter-track>
   </r-meter>`
 }
@@ -343,12 +420,15 @@ function themeSelect(theme: Theme) {
       data-attr:aria-busy="$savingTheme ? 'true' : false"
     >
       <select-label ${part(sel, "label")}>Theme</select-label>
-      <button ${part(sel, "trigger")}><select-value ${part(sel, "value", { text: true })}>${themes[theme]}</select-value></button>
+      <button ${part(sel, "trigger")}>
+        <select-value ${part(sel, "value", { text: true })}>${themes[theme]}</select-value>
+      </button>
       <select-content ${part(sel, "content")}>
         ${Object.entries(themes).map(
-          ([value, label]) => html`<select-item ${part(sel, "item", { value, label })}>
-            ${label}<select-item-indicator ${part(sel, "item-indicator", { item: value })}></select-item-indicator>
-          </select-item>`,
+          ([value, label]) =>
+            html`<select-item ${part(sel, "item", { value, label })}>
+              ${label}<select-item-indicator ${part(sel, "item-indicator", { item: value })}></select-item-indicator>
+            </select-item>`,
         )}
       </select-content>
     </r-select>
@@ -422,8 +502,11 @@ function densityControl(density: Density) {
     >
       <segmented-control-indicator ${part(sc, "indicator")}></segmented-control-indicator>
       ${Object.entries(densities).map(
-        ([value, label]) => html`<button ${part(sc, "item", { value })}>${label}</button>
-          <label class="${s.segmentFallback}"><input ${part(sc, "input", { value }, visibleInput)} /> ${label}</label>`,
+        ([value, label]) =>
+          html`<button ${part(sc, "item", { value })}>${label}</button>
+            <label class="${s.segmentFallback}"
+              ><input ${part(sc, "input", { value }, visibleInput)} /> ${label}</label
+            >`,
       )}
     </r-segmented-control>
   </div>`
@@ -434,9 +517,21 @@ function densityControl(density: Density) {
  * native number field that posts with the form. */
 function advancedSettings(minutes: number) {
   const c = collapsible({ id: "advanced" })
-  const options = { id: "sign-out-after", min: signOutMinutes.min, max: signOutMinutes.max, step: signOutMinutes.step, largeStep: 30 }
+  const options = {
+    id: "sign-out-after",
+    min: signOutMinutes.min,
+    max: signOutMinutes.max,
+    step: signOutMinutes.step,
+    largeStep: 30,
+  }
   const n = numberInput({ ...options, defaultValue: minutes })
-  const nativeControl = { type: "number", name: "signOutAfter", min: String(options.min), max: String(options.max), step: String(options.step) }
+  const nativeControl = {
+    type: "number",
+    name: "signOutAfter",
+    min: String(options.min),
+    max: String(options.max),
+    step: String(options.step),
+  }
   return html`<r-collapsible ${hostOptions(collapsible, { id: "advanced" })} class="${s.advanced}">
     <button ${part(c, "trigger")}>Advanced</button>
     <collapsible-panel ${part(c, "panel")}>
@@ -455,7 +550,9 @@ function advancedSettings(minutes: number) {
             <button ${part(n, "increment")} aria-label="Increase"></button>
           </number-input-group>
         </r-number-input>
-        <p class="${s.muted}" id="sign-out-after-hint">Between ${signOutMinutes.min} and ${signOutMinutes.max}, in steps of ${signOutMinutes.step}.</p>
+        <p class="${s.muted}" id="sign-out-after-hint">
+          Between ${signOutMinutes.min} and ${signOutMinutes.max}, in steps of ${signOutMinutes.step}.
+        </p>
       </div>
     </collapsible-panel>
   </r-collapsible>`
@@ -489,7 +586,13 @@ function accentPicker(accent: string | null) {
         ${accentPresets.map((preset) => html`<button ${part(c, "swatch-item", { value: preset })}></button>`)}
       </div>
     </r-color-picker>
-    <input type="color" name="accent" value="${value}" aria-labelledby="accent-label" data-fallback-for="r-color-picker" />
+    <input
+      type="color"
+      name="accent"
+      value="${value}"
+      aria-labelledby="accent-label"
+      data-fallback-for="r-color-picker"
+    />
     <p class="${s.muted}">Buttons and switches use it. Pick a color dark enough for white text.</p>
   </div>`
 }
@@ -497,11 +600,8 @@ function accentPicker(accent: string | null) {
 function preferencesPanel() {
   return html`<form method="post" action="/preferences" class="${s.card}">
     <div class="${s.cardHeader}"><h2>Appearance</h2></div>
-    ${themeSelect(state.theme)}
-    ${fontSizeSlider(state.fontSize)}
-    ${densityControl(state.density)}
-    ${accentPicker(state.accent)}
-    ${advancedSettings(state.signOutAfter)}
+    ${themeSelect(state.theme)} ${fontSizeSlider(state.fontSize)} ${densityControl(state.density)}
+    ${accentPicker(state.accent)} ${advancedSettings(state.signOutAfter)}
     <div class="${s.actions}" data-fallback-for="r-select">
       <button type="submit" data-slot="button" data-variant="solid">Save</button>
     </div>
@@ -511,7 +611,7 @@ function preferencesPanel() {
 function notificationRow(key: NotificationKey, checked: boolean) {
   const { label, hint } = notificationLabels[key]
   const options = { id: `notify-${key}`, name: key, defaultChecked: checked }
-  const toggle = switchPrimitive(options)
+  const control = switchPrimitive(options)
   // The native checkbox is the no-JS control; once r-switch binds, ui-sdk hides it and keeps it in sync.
   const visibleInput = { style: undefined, "aria-hidden": undefined, tabindex: undefined }
   return html`<label class="${s.settingRow}">
@@ -525,8 +625,8 @@ function notificationRow(key: NotificationKey, checked: boolean) {
       data-indicator:saving-notify-${key}__root
       data-attr:aria-busy="$savingNotify${key[0]!.toUpperCase() + key.slice(1)} ? 'true' : false"
     >
-      <button ${part(toggle, "root")}><switch-thumb ${part(toggle, "thumb")}></switch-thumb></button>
-      <input ${part(toggle, "input", {}, visibleInput)} />
+      <button ${part(control, "root")}><switch-thumb ${part(control, "thumb")}></switch-thumb></button>
+      <input ${part(control, "input", {}, visibleInput)} />
     </r-switch>
   </label>`
 }
@@ -552,11 +652,14 @@ function digestRadios() {
       data-attr:aria-busy="$savingDigest ? 'true' : false"
     >
       ${Object.entries(digestFrequencies).map(
-        ([value, label]) => html`<label class="${s.radioRow}">
-          <button ${part(r, "root", { value })}><radio-indicator ${part(r, "indicator", { value })}></radio-indicator></button>
-          <input ${part(r, "input", { value }, visibleInput)} />
-          ${label}
-        </label>`,
+        ([value, label]) =>
+          html`<label class="${s.radioRow}">
+            <button ${part(r, "root", { value })}>
+              <radio-indicator ${part(r, "indicator", { value })}></radio-indicator>
+            </button>
+            <input ${part(r, "input", { value }, visibleInput)} />
+            ${label}
+          </label>`,
       )}
     </r-radio-group>
   </div>`
@@ -571,8 +674,7 @@ function notificationsPanel() {
     data-signals__root="${JSON.stringify({ notifications: state.notifications, digest: state.digest, pauseUntil: state.pauseUntil, quietHours: state.quietHours ?? { start: "22:00", end: "07:00" } })}"
   >
     <div class="${s.cardHeader}"><h2>Email notifications</h2></div>
-    ${pauseControl()}
-    ${quietHours()}
+    ${pauseControl()} ${quietHours()}
     <div>${keys.map((key) => notificationRow(key, state.notifications[key]))}</div>
     ${digestRadios()}
     <div class="${s.actions}" data-fallback-for="r-switch">
@@ -586,15 +688,22 @@ const time = new Intl.DateTimeFormat("en", { timeStyle: "medium" })
 export function activityList(page = 1, filter: ActivityFilter = "all") {
   const entries = activityPage(page, filter)
   if (!entries.length) {
-    const empty = !state.activity.length ? "No activity yet." : filter === "sign-ins" ? "No sign-ins yet." : "No changes yet."
-    return html`<ol id="activity-list" class="${s.activity}"><li class="${s.muted}">${empty}</li></ol>`
+    const empty = !state.activity.length
+      ? "No activity yet."
+      : filter === "sign-ins"
+        ? "No sign-ins yet."
+        : "No changes yet."
+    return html`<ol id="activity-list" class="${s.activity}">
+      <li class="${s.muted}">${empty}</li>
+    </ol>`
   }
   return html`<ol id="activity-list" class="${s.activity}">
     ${entries.map(
-      (entry) => html`<li>
-        <span>${entry.text}</span>
-        <time datetime="${entry.at.toISOString()}">${time.format(entry.at)}</time>
-      </li>`,
+      (entry) =>
+        html`<li>
+          <span>${entry.text}</span>
+          <time datetime="${entry.at.toISOString()}">${time.format(entry.at)}</time>
+        </li>`,
     )}
   </ol>`
 }
@@ -611,7 +720,14 @@ function activityPager(page: number, filter: ActivityFilter) {
   const options = { id: "activity-pages", pageCount, defaultPage: page }
   const p = pagination(options)
   const step = (slot: "previous" | "next", target: number, label: string) =>
-    html`<li ${part(p, "item")}><a ${part(p, slot)} data-enhance aria-label="${label}" ${target >= 1 && target <= pageCount ? html`href="${activityHref(target, filter)}"` : ""}></a></li>`
+    html`<li ${part(p, "item")}>
+      <a
+        ${part(p, slot)}
+        data-enhance
+        aria-label="${label}"
+        ${target >= 1 && target <= pageCount ? html`href="${activityHref(target, filter)}"` : ""}
+      ></a>
+    </li>`
   return html`<r-pagination
     ${hostOptions(pagination, options)}
     ${part(p, "root")}
@@ -623,7 +739,9 @@ function activityPager(page: number, filter: ActivityFilter) {
       ${step("previous", page - 1, "Previous page")}
       ${paginationRange({ page, pageCount }).map((item) =>
         typeof item === "number"
-          ? html`<li ${part(p, "item")}><a ${part(p, "link", { page: item })} href="${activityHref(item, filter)}" data-enhance>${item}</a></li>`
+          ? html`<li ${part(p, "item")}>
+              <a ${part(p, "link", { page: item })} href="${activityHref(item, filter)}" data-enhance>${item}</a>
+            </li>`
           : html`<li ${part(p, "item")}><span ${part(p, "ellipsis")}>…</span></li>`,
       )}
       ${step("next", page + 1, "Next page")}
@@ -634,7 +752,9 @@ function activityPager(page: number, filter: ActivityFilter) {
 /** The list and its pages. The server replaces it whole when the tab opens, the filter changes or
  * history is cleared. */
 export function activitySection(page: number, filter: ActivityFilter = "all") {
-  return html`<div id="activity-page" class="${s.stack}">${activityList(page, filter)} ${activityPager(page, filter)}</div>`
+  return html`<div id="activity-page" class="${s.stack}">
+    ${activityList(page, filter)} ${activityPager(page, filter)}
+  </div>`
 }
 
 /** The filter is a single-choice toggle group in a toolbar, with a download link after it; arrow
@@ -643,7 +763,12 @@ function activityToolbar(filter: ActivityFilter) {
   const bar = toolbar({ id: "activity-toolbar" })
   const groupOptions = { id: "activity-filter", defaultValue: [filter] }
   const group = toggleGroup(groupOptions)
-  return html`<r-toolbar ${hostOptions(toolbar, { id: "activity-toolbar" })} ${part(bar, "root")} aria-label="Activity" class="${s.toolbar}">
+  return html`<r-toolbar
+    ${hostOptions(toolbar, { id: "activity-toolbar" })}
+    ${part(bar, "root")}
+    aria-label="Activity"
+    class="${s.toolbar}"
+  >
     <r-toggle-group
       ${hostOptions(toggleGroup, groupOptions)}
       ${part(group, "group")}
@@ -653,13 +778,20 @@ function activityToolbar(filter: ActivityFilter) {
     >
       ${Object.entries(activityFilters).map(([value, label]) => {
         const t = toggle({ id: `activity-filter-${value}`, value, group: () => group.api })
-        return html`<r-toggle ${hostOptions(toggle, { id: `activity-filter-${value}`, value })}><button ${part(t, "root")}>${label}</button></r-toggle>`
+        return html`<r-toggle ${hostOptions(toggle, { id: `activity-filter-${value}`, value })}
+          ><button ${part(t, "root")}>${label}</button></r-toggle
+        >`
       })}
     </r-toggle-group>
     <nav data-fallback-for="r-toggle-group" aria-label="Show" class="${s.filterLinks}">
       ${Object.entries(activityFilters).map(
         ([value, label]) =>
-          html`<a href="${activityHref(1, value as ActivityFilter)}" data-slot="button" ${value === filter ? html`aria-current="page"` : ""}>${label}</a>`,
+          html`<a
+            href="${activityHref(1, value as ActivityFilter)}"
+            data-slot="button"
+            ${value === filter ? html`aria-current="page"` : ""}
+            >${label}</a
+          >`,
       )}
     </nav>
     <span ${part(bar, "separator")}></span>
@@ -684,7 +816,9 @@ function clearActivity() {
           ${part(a, "close", { value: "confirm", action: true })}
           data-variant="destructive"
           data-on:action="evt.detail.waitUntil(@post('/activity/clear'))"
-        >Clear history</button>
+        >
+          Clear history
+        </button>
       </div>
     </alert-dialog-content>
   </r-alert-dialog>`
@@ -736,8 +870,7 @@ export function settingsPage(tab: Tab, page = 1, filter: ActivityFilter = "all")
         )}
         <tabs-indicator ${part(t, "indicator")}></tabs-indicator>
       </tabs-list>
-      ${panel("profile", profilePanel())}
-      ${panel("preferences", preferencesPanel())}
+      ${panel("profile", profilePanel())} ${panel("preferences", preferencesPanel())}
       ${panel("notifications", notificationsPanel())}
       ${panel("activity", activityPanel(tab === "activity", page, filter))}
     </r-tabs>

@@ -32,7 +32,14 @@ function passwordForm() {
     ${passwordField("current-password", "currentPassword", "Current password", "current-password", `This demo's password is ${demoPassword}.`)}
     ${passwordField("new-password", "newPassword", "New password", "new-password", "At least 10 characters.")}
     <div class="${s.actions}">
-      <button type="submit" data-slot="button" data-variant="solid" data-attr:aria-busy="$savingPassword ? 'true' : false">Change password</button>
+      <button
+        type="submit"
+        data-slot="button"
+        data-variant="solid"
+        data-attr:aria-busy="$savingPassword ? 'true' : false"
+      >
+        Change password
+      </button>
     </div>
   </form>`
 }
@@ -42,8 +49,15 @@ export function twoFactorSection() {
   if (state.twoFactor) {
     return html`<section id="two-factor" class="${s.form}">
       <h3>Two-factor authentication</h3>
-      <p class="${s.muted}"><strong class="${s.on}">On.</strong> Sign-ins ask for a code from your authenticator app.</p>
-      <form method="post" action="/two-factor/off" data-on:submit__prevent="@post('/two-factor/off')" class="${s.actions}">
+      <p class="${s.muted}">
+        <strong class="${s.on}">On.</strong> Sign-ins ask for a code from your authenticator app.
+      </p>
+      <form
+        method="post"
+        action="/two-factor/off"
+        data-on:submit__prevent="@post('/two-factor/off')"
+        class="${s.actions}"
+      >
         <button type="submit" data-slot="button">Turn off</button>
       </form>
     </section>`
@@ -55,7 +69,9 @@ export function twoFactorSection() {
   const visibleControl = { style: undefined, id: "two-factor-code" }
   return html`<section id="two-factor" class="${s.form}">
     <h3>Two-factor authentication</h3>
-    <p class="${s.muted}">Off. Enter the 6-digit code from your authenticator app to turn it on. This demo's code is ${demoCode}.</p>
+    <p class="${s.muted}">
+      Off. Enter the 6-digit code from your authenticator app to turn it on. This demo's code is ${demoCode}.
+    </p>
     <form
       method="post"
       action="/two-factor"
@@ -83,7 +99,6 @@ export function twoFactorSection() {
 export function securityCard() {
   return html`<div class="${s.card}">
     <div><h2>Security</h2></div>
-    ${passwordForm()}
-    ${twoFactorSection()}
+    ${passwordForm()} ${twoFactorSection()}
   </div>`
 }

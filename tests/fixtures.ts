@@ -21,12 +21,17 @@ export const test = base.extend<{ errors: string[] }>({
 export { expect }
 
 export async function toasts(page: Page) {
-  return page.locator("toast-item").allTextContents().then((texts) => texts.map((text) => text.trim()))
+  return page
+    .locator("toast-item")
+    .allTextContents()
+    .then((texts) => texts.map((text) => text.trim()))
 }
 
 /** Waits for the Rocket elements to define and bind. */
 export async function ready(page: Page) {
   await page.waitForFunction(() =>
-    ["r-tabs", "r-switch", "r-dialog", "r-select", "r-toasts", "r-drawer", "r-accordion", "r-popover"].every((tag) => customElements.get(tag)),
+    ["r-tabs", "r-switch", "r-dialog", "r-select", "r-toasts", "r-drawer", "r-accordion", "r-popover"].every((tag) =>
+      customElements.get(tag),
+    ),
   )
 }

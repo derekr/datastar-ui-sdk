@@ -8,6 +8,8 @@ const registry = new URL("./registry.ts", import.meta.url).href
 
 function compile(url: string) {
   const filename = fileURLToPath(url)
+  // lightningcss types `exports` as `void | CSSModuleExports`; it is undefined without `cssModules`.
+  // oxlint-disable-next-line typescript/no-useless-default-assignment
   const { code, exports = {} } = transform({
     filename: relative(process.cwd(), filename),
     code: readFileSync(filename),
@@ -15,9 +17,7 @@ function compile(url: string) {
   })
   const classes: Record<string, string> = {}
   for (const [name, entry] of Object.entries(exports)) {
-    const composed = entry.composes.flatMap((c) =>
-      c.type === "dependency" ? [] : [c.name],
-    )
+    const composed = entry.composes.flatMap((c) => (c.type === "dependency" ? [] : [c.name]))
     classes[name] = [entry.name, ...composed].join(" ")
   }
   const named = Object.entries(classes)

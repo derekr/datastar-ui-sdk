@@ -36,7 +36,6 @@
   border-color: transparent;
 }
 
-
 .palette {
   inline-size: min(32rem, calc(100vw - 2rem));
   padding: 0;
