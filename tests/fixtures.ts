@@ -35,3 +35,18 @@ export async function ready(page: Page) {
     ),
   )
 }
+
+/**
+ * Holds requests to `url` until `release()` is called, so a test can see a control's pending state
+ * (`aria-busy`, a value shown before the server answers). The server adds no latency of its own.
+ * Register it after any other route for the same URL: it runs first, then falls back to that one.
+ */
+export async function holdRequests(page: Page, url: string) {
+  let release!: () => void
+  const released = new Promise<void>((resolve) => (release = resolve))
+  await page.route(url, async (route) => {
+    await released
+    await route.fallback()
+  })
+  return release
+}
