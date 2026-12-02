@@ -310,3 +310,97 @@ test("each visitor has their own copy of the account", async ({ page, browser })
   await page.reload()
   await expect(page.locator("select[name=theme]")).toHaveValue("dark")
 })
+
+test.describe("limits", () => {
+  /** A file that starts like a PNG, `size` bytes long. */
+  const pngOfSize = (size: number) => {
+    const buffer = Buffer.alloc(size)
+    buffer.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    return { name: "big.png", mimeType: "image/png", buffer }
+  }
+
+  test("a photo over 512 KB isn't stored, whether the server reads it or refuses the body", async ({ page }) => {
+    await page.goto("/")
+    // Just over the cap: the body fits, and the route checks the file's size.
+    await page.locator("#photo-file").setInputFiles(pngOfSize(512 * 1024 + 1))
+    await page.locator("#photo-card button[type=submit]").first().click()
+    await expect(page).toHaveURL(/error=big-photo$/)
+    await expect(page.locator("app-flash")).toHaveText("Choose an image up to 512 KB")
+
+    // Well over: the body is refused before it's read.
+    await page.locator("#photo-file").setInputFiles(pngOfSize(5 * 1024 * 1024))
+    await page.locator("#photo-card button[type=submit]").first().click()
+    await expect(page).toHaveURL(/error=big-photo$/)
+    await expect(page.locator("app-flash")).toHaveText("Choose an image up to 512 KB")
+    await expect(page.locator("#profile-avatar img")).toHaveAttribute("src", "/public/avatar.svg")
+  })
+
+  test("other request bodies are capped at 32 KB", async ({ page }) => {
+    await page.goto("/")
+    const response = await page.request.post("/profile/status", {
+      form: { status: "x".repeat(40 * 1024) },
+      maxRedirects: 0,
+    })
+    expect(response.status()).toBe(413)
+  })
+
+  test("a new password is capped at 128 characters", async ({ page }) => {
+    await page.goto("/")
+    await page.locator("#current-password-control").fill("lovelace1843")
+    await page.locator("#new-password-control").fill("x".repeat(129))
+    await page.locator("#password-form button[type=submit]").click()
+    await expect(page).toHaveURL(/error=long-password$/)
+    await expect(page.locator("app-flash")).toHaveText("Use at most 128 characters")
+  })
+
+  // These send more than a burst allows: the buckets refill as they go, so how many get through
+  // past the burst depends on speed, but the burst itself always does and the rest can't all.
+  test("one session can save 30 times in a burst, then has to wait", async ({ page }) => {
+    await page.goto("/")
+    const responses = []
+    for (let i = 0; i < 40; i++) {
+      responses.push(await page.request.post("/profile/status", { form: { status: "busy" }, maxRedirects: 0 }))
+    }
+    expect(responses.slice(0, 30).map((response) => response.status())).toEqual(Array(30).fill(303))
+    const refused = responses.find((response) => response.status() === 429)
+    expect(refused, "a save past the burst is refused").toBeDefined()
+    expect(Number(refused!.headers()["retry-after"])).toBeGreaterThan(0)
+  })
+
+  test("one IP can start 10 sessions that save, then has to wait", async ({ playwright, baseURL }) => {
+    const statuses: number[] = []
+    for (let i = 0; i < 11; i++) {
+      // A fresh context each time: no cookie, so each post would start a session.
+      const visitor = await playwright.request.newContext({ baseURL })
+      const response = await visitor.post("/profile/status", { form: { status: "hi" }, maxRedirects: 0 })
+      statuses.push(response.status())
+      await visitor.dispose()
+    }
+    expect(statuses).toEqual([...Array(10).fill(303), 429])
+  })
+
+  test("one IP can make 120 requests in a burst, then has to wait", async ({ page }) => {
+    const statuses: number[] = []
+    for (let i = 0; i < 140; i++) statuses.push((await page.request.get("/search?q=theme")).status())
+    expect(statuses.slice(0, 120)).toEqual(Array(120).fill(200))
+    expect(statuses).toContain(429)
+  })
+
+  test("sessions are deleted once they're old enough", async ({ page }) => {
+    await page.goto("/?tab=preferences")
+    await page.locator("select[name=theme]").selectOption("dark")
+    await page.locator("form[action='/preferences'] button[type=submit]").click()
+    await expect(page).toHaveURL(/flash=preferences$/)
+
+    // Not yet 30 days old: kept.
+    expect(await (await page.request.post("/__test/sweep")).json()).toEqual({ deleted: 0 })
+    await page.reload()
+    await expect(page.locator("select[name=theme]")).toHaveValue("dark")
+
+    // Everything is old enough at age 0. Other tests' sessions may still be in the store.
+    const { deleted } = await (await page.request.post("/__test/sweep?age=0")).json()
+    expect(deleted).toBeGreaterThanOrEqual(1)
+    await page.reload()
+    await expect(page.locator("select[name=theme]")).toHaveValue("system")
+  })
+})

@@ -1,7 +1,8 @@
 import { fileInput } from "@ui-sdk/core/file-input"
 import { imageCropper } from "@ui-sdk/core/image-cropper"
 import { html } from "hono/html"
-import { photoMaxBytes, photoTypes, state } from "../state.ts"
+import { photoMaxBytes, photoPickMaxBytes } from "../limits.ts"
+import { photoTypes, state } from "../state.ts"
 import { hostOptions, part } from "../ui/ssr.ts"
 import s from "./photo.module.css"
 
@@ -10,7 +11,7 @@ import s from "./photo.module.css"
  * sends the cropped image. Without JS, the native file input uploads the photo as it is, and the
  * avatar's CSS covers the circle. The server replaces the whole card after a save. */
 export function photoCard() {
-  const fileOptions = { id: "photo-input", name: "photo", accept: photoTypes, maxSize: photoMaxBytes }
+  const fileOptions = { id: "photo-input", name: "photo", accept: photoTypes, maxSize: photoPickMaxBytes }
   const f = fileInput(fileOptions)
   const cropOptions = { id: "photo-cropper", mode: "frame", aspectRatio: 1, shape: "circle", maxZoom: 4 } as const
   const c = imageCropper(cropOptions)
@@ -28,7 +29,10 @@ export function photoCard() {
     >
       <div>
         <h2>Photo</h2>
-        <p class="${s.muted}">PNG, JPEG, WebP or GIF, up to 2 MB.</p>
+        <p class="${s.muted}">
+          PNG, JPEG, WebP or GIF. It's cropped to a small square before it's uploaded; without JavaScript, choose one up
+          to ${photoMaxBytes / 1024} KB.
+        </p>
       </div>
       <r-file-input
         ${hostOptions(fileInput, fileOptions)}

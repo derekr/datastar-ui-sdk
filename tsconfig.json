@@ -11,7 +11,7 @@
     "noUncheckedIndexedAccess": true,
     "types": ["node"]
   },
-  "include": ["src", "scripts", "tests", "playwright.config.ts"],
+  "include": ["src", "scripts", "tests", "netlify", "playwright.config.ts"],
   "contentMappers": [
     {
       "package": "typed-css-modules-mapper",
