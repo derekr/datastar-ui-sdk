@@ -65,6 +65,7 @@ Split the work three ways:
 - `npm test` runs the Playwright suite in `tests/`: `js.spec.ts` with JavaScript on, `no-js.spec.ts` with it off. It starts its own server on port 3100 (`TEST_PORT` to change it) and runs one test at a time, since the app keeps its state in memory.
 - The app starts with twelve activity entries, five to a page, so page 1 begins with "Signed in on Firefox, macOS" and "Account created" is last on page 3.
 - Each test starts from fresh state: it gets a new browser context, so a new session, and the fixture in `tests/fixtures.ts` calls `POST /__test/reset`, which exists only when the server runs with `APP_TEST=1`. The fixture also fails a test on any page error or console error; a test that expects one removes it from `errors`.
+- The server adds no latency, so a pending state (`aria-busy`, a value shown before the server answers, `data-pending`) lasts about a millisecond. To assert one, hold the request with `holdRequests(page, url)` from `tests/fixtures.ts`, assert, then call the `release()` it returns.
 - Every new component gets tests in both files: its behavior with JavaScript, and its fallback without. Assert on the attributes ui-sdk writes (`aria-*`, `data-*`) and on what the server saved (reload the page), not on timing.
 - `@playwright/test` is pinned to the Playwright version preinstalled in cloud sessions, so its Chromium needs no download there. Elsewhere, run `npx playwright install chromium` once.
 

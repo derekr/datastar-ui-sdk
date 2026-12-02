@@ -79,9 +79,6 @@ const filterOf = (c: Context): ActivityFilter => {
 }
 
 /** Sets a control to a saved value without saving it again: listeners skip "imperative" changes. */
-// Simulated latency, so a control's pending state is visible.
-const latency = () => new Promise((resolve) => setTimeout(resolve, 400))
-
 const setQuietly = (id: string, method: "setValue" | "setChecked", value: unknown) =>
   `document.getElementById(${JSON.stringify(id)})?.api.${method}(${JSON.stringify(value)}, { reason: 'imperative' })`
 
@@ -202,7 +199,6 @@ app.post("/preferences", async (c) => {
   const read = await SSE.readSignals(c.req.raw)
   const theme = read.success ? read.signals.theme : undefined
   return SSE.stream(async (sse) => {
-    await latency()
     if (!isTheme(theme)) {
       sse.patchSignals(JSON.stringify({ theme: state.theme }))
       sse.executeScript(setQuietly("theme", "setValue", state.theme))
@@ -219,7 +215,6 @@ app.post("/preferences/font-size", async (c) => {
   const read = await SSE.readSignals(c.req.raw)
   const size = parseFontSize(read.success ? read.signals.fontSize : undefined)
   return SSE.stream(async (sse) => {
-    await latency()
     if (size === undefined) {
       sse.patchSignals(JSON.stringify({ fontSize: state.fontSize }))
       sse.executeScript(setQuietly("font-size", "setValue", state.fontSize))
@@ -239,7 +234,6 @@ app.post("/preferences/density", async (c) => {
   const read = await SSE.readSignals(c.req.raw)
   const density = read.success ? read.signals.density : undefined
   return SSE.stream(async (sse) => {
-    await latency()
     if (!isDensity(density)) {
       sse.patchSignals(JSON.stringify({ density: state.density }))
       sse.executeScript(setQuietly("density", "setValue", state.density))
@@ -263,7 +257,6 @@ app.post("/preferences/accent", async (c) => {
   const incoming = read.success ? read.signals.accent : undefined
   const accent = parseAccent(incoming || defaultAccent)
   return SSE.stream(async (sse) => {
-    await latency()
     if (accent === undefined) {
       // Empty, not null: patching a signal to null removes it.
       sse.patchSignals(JSON.stringify({ accent: state.accent ?? "" }))
@@ -281,7 +274,6 @@ app.post("/preferences/sign-out", async (c) => {
   const read = await SSE.readSignals(c.req.raw)
   const minutes = parseSignOutAfter(read.success ? read.signals.signOutAfter : undefined)
   return SSE.stream(async (sse) => {
-    await latency()
     if (minutes === undefined) {
       const { min, max, step } = signOutMinutes
       sse.patchSignals(JSON.stringify({ signOutAfter: state.signOutAfter }))
@@ -354,7 +346,6 @@ app.post("/notifications", async (c) => {
   const read = await SSE.readSignals(c.req.raw)
   const incoming = read.success ? read.signals.notifications : undefined
   return SSE.stream(async (sse) => {
-    await latency()
     if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) return
     for (const [key, value] of Object.entries(incoming)) {
       if (!isNotificationKey(key) || typeof value !== "boolean" || state.notifications[key] === value) continue
@@ -371,7 +362,6 @@ app.post("/notifications/pause", async (c) => {
   const read = await SSE.readSignals(c.req.raw)
   const date = parsePauseUntil(read.success ? read.signals.pauseUntil : undefined)
   return SSE.stream(async (sse) => {
-    await latency()
     if (date === undefined) {
       sse.patchSignals(JSON.stringify({ pauseUntil: state.pauseUntil }))
       sse.executeScript(setQuietly("pause-until", "setValue", state.pauseUntil))
@@ -395,7 +385,6 @@ app.post("/notifications/quiet", async (c) => {
   const start = parseTime(incoming?.start)
   const end = parseTime(incoming?.end)
   return SSE.stream(async (sse) => {
-    await latency()
     const saved = state.quietHours ?? { start: "22:00", end: "07:00" }
     if (!start || !end || start === end) {
       sse.patchSignals(JSON.stringify({ quietHours: saved }))
@@ -488,7 +477,6 @@ app.post("/password", async (c) => {
   if (!isDatastar(c))
     return error ? redirectWithError(c, "profile", error) : redirectWithFlash(c, "profile", "password")
   return SSE.stream(async (sse) => {
-    await latency()
     if (error) {
       appendFlash(sse, errorMessages[error], "error")
       return
@@ -509,7 +497,6 @@ app.post("/two-factor", async (c) => {
   if (!isDatastar(c))
     return valid ? redirectWithFlash(c, "profile", "two-factor-on") : redirectWithError(c, "profile", "wrong-code")
   return SSE.stream(async (sse) => {
-    await latency()
     if (!valid) {
       sse.executeScript(setQuietly("two-factor-otp", "setValue", ""))
       appendFlash(sse, errorMessages["wrong-code"], "error")
@@ -535,7 +522,6 @@ app.post("/notifications/digest", async (c) => {
   const read = await SSE.readSignals(c.req.raw)
   const digest = read.success ? read.signals.digest : undefined
   return SSE.stream(async (sse) => {
-    await latency()
     if (!isDigestFrequency(digest)) {
       sse.patchSignals(JSON.stringify({ digest: state.digest }))
       sse.executeScript(setQuietly("digest", "setValue", state.digest))
@@ -567,10 +553,7 @@ app.post("/export", (c) => {
   return SSE.stream(async (sse) => {
     // No DOM patches until the end: in Rocket beta.3, a patch inside a Rocket host resets the
     // form's data-indicator while the request is still running.
-    for (let percent = 0; percent <= 100; percent += 5) {
-      sse.patchSignals(JSON.stringify({ exportProgress: Math.max(percent, 1) }))
-      await new Promise((resolve) => setTimeout(resolve, 90))
-    }
+    sse.patchSignals(JSON.stringify({ exportProgress: 100 }))
     logActivity("Exported data")
     patchStorage(sse)
     sse.patchElements(
@@ -593,8 +576,6 @@ app.post("/activity/clear", async (c) => {
     return redirectWithFlash(c, "activity", "activity-cleared")
   }
   return SSE.stream(async (sse) => {
-    // Simulated latency so the confirm button's pending state is visible.
-    await new Promise((resolve) => setTimeout(resolve, 700))
     clear()
     sse.patchElements(String(await activitySection(1)), { mode: "replace" })
     patchStorage(sse)
@@ -660,8 +641,6 @@ app.get("/activity", (c) => {
   const filter = filterOf(c)
   const page = parsePage(requested, filter)
   return SSE.stream(async (sse) => {
-    // Simulated latency so the lazy-load indicator is visible.
-    await new Promise((resolve) => setTimeout(resolve, 400))
     if (requested === undefined) sse.patchElements(String(await activitySection(page, filter)), { mode: "replace" })
     else sse.patchElements(String(await activityList(page, filter)))
   })

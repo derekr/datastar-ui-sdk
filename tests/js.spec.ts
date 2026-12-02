@@ -1,4 +1,4 @@
-import { expect, ready, test } from "./fixtures.ts"
+import { expect, holdRequests, ready, test } from "./fixtures.ts"
 
 const toastList = "r-toasts toast-item"
 
@@ -31,9 +31,11 @@ test.describe("tabs", () => {
 test("a switch flips at once, dims while saving, and the save sticks", async ({ page }) => {
   await page.goto("/?tab=notifications")
   const host = page.locator("r-switch[name=digest]")
+  const release = await holdRequests(page, "**/notifications")
   await host.locator("[data-ui-part=root]").click()
   await expect(host.locator("[data-ui-part=root]")).toHaveAttribute("aria-checked", "true")
   await expect(host).toHaveAttribute("aria-busy", "true")
+  release()
   await expect(page.locator(toastList)).toContainText(["Weekly digest on"])
   await expect(host).not.toHaveAttribute("aria-busy", "true")
 
@@ -86,10 +88,13 @@ test.describe("edit profile dialog", () => {
 
 test("theme select applies at once, dims while saving, and persists", async ({ page }) => {
   await page.goto("/?tab=preferences")
+  const release = await holdRequests(page, "**/preferences")
   await page.locator("r-select [data-ui-part=trigger]").click()
   await page.locator("select-item[data-ui-value=dark]").click()
   await expect(page.locator("body")).toHaveCSS("color-scheme", "dark")
   await expect(page.locator("#theme")).toHaveAttribute("aria-busy", "true")
+  release()
+  await expect(page.locator("#theme")).not.toHaveAttribute("aria-busy", "true")
   await expect(page.locator(toastList)).toContainText(["Theme set to Dark"])
   await expect(page.locator("select-value")).toHaveText("Dark")
 
@@ -170,16 +175,21 @@ test("clear history: confirm stays pending until the server is done", async ({ p
   await expect(page.locator("alert-dialog-content [data-ui-part=close]").first()).toBeFocused()
 
   const confirm = page.locator("alert-dialog-content [data-ui-value=confirm]")
+  const release = await holdRequests(page, "**/activity/clear")
   await confirm.click()
   await expect(confirm).toHaveAttribute("data-pending", "")
+  await expect(page.locator("alert-dialog-content")).toBeVisible()
+  release()
   await expect(page.locator("alert-dialog-content")).toBeHidden()
   await expect(page.locator("#activity-list li")).toHaveText(["No activity yet."])
 })
 
 test("export: progress follows the server, then the link appears", async ({ page }) => {
   const button = page.locator("form[action='/export'] button[type=submit]")
+  const release = await holdRequests(page, "**/export")
   await button.click()
   await expect(button).toHaveAttribute("aria-busy", "true")
+  release()
   await expect(page.locator("#export-progress")).toBeVisible()
   await expect(page.locator("#export-progress")).toHaveAttribute("aria-valuenow", "100")
   await expect(page.locator("#export-result a")).toHaveAttribute("href", "/export/download")
@@ -193,9 +203,11 @@ test.describe("digest radio group", () => {
 
   test("shows the choice at once and dims while saving", async ({ page }) => {
     const group = page.locator("#digest")
+    const release = await holdRequests(page, "**/notifications/digest")
     await group.locator("[data-ui-part=root][data-ui-value=monthly]").click()
     await expect(group.locator("[data-ui-part=root][data-ui-value=monthly]")).toHaveAttribute("aria-checked", "true")
     await expect(group).toHaveAttribute("aria-busy", "true")
+    release()
     await expect(page.locator(toastList)).toContainText(["Digest set to monthly"])
     await expect(group).not.toHaveAttribute("aria-busy", "true")
   })
@@ -206,9 +218,11 @@ test.describe("digest radio group", () => {
       posts.push(route.request().postData() ?? "")
       return route.continue({ postData: route.request().postData()!.replace('"digest":"daily"', '"digest":"yearly"') })
     })
+    const release = await holdRequests(page, "**/notifications/digest")
     const group = page.locator("#digest")
     await group.locator("[data-ui-part=root][data-ui-value=daily]").click()
     await expect(group.locator("[data-ui-part=root][data-ui-value=daily]")).toHaveAttribute("aria-checked", "true")
+    release()
     await expect(page.locator(toastList)).toContainText(["Pick daily, weekly or monthly"])
     await expect(group.locator("[data-ui-part=root][data-ui-value=weekly]")).toHaveAttribute("aria-checked", "true")
     expect(posts).toHaveLength(1)
@@ -234,9 +248,11 @@ test.describe("density segmented control", () => {
   test("applies at once, moves with arrow keys, dims while saving, and persists", async ({ page }) => {
     const host = page.locator("#density")
     for (const label of await host.locator("label").all()) await expect(label).toBeHidden()
+    const release = await holdRequests(page, "**/preferences/density")
     await host.locator("[data-ui-part=item][data-ui-value=compact]").click()
     await expect(page.locator("body")).toHaveAttribute("data-density", "compact")
     await expect(host).toHaveAttribute("aria-busy", "true")
+    release()
     await expect(page.locator(toastList)).toContainText(["Density set to compact"])
     await expect(host).not.toHaveAttribute("aria-busy", "true")
 
@@ -513,11 +529,13 @@ test.describe("pause date picker", () => {
     })
     await expect(host.locator("[data-ui-part=heading]")).toHaveText(heading)
     await expect(host.locator("[data-ui-part=grid]")).toHaveAttribute("aria-label", heading)
+    const release = await holdRequests(page, "**/notifications/pause")
     await host.locator(`calendar-day[data-ui-value="${date}"]`).click()
 
     await expect(host.locator("date-picker-content")).toBeHidden()
     await expect(page.locator("#pause-until-input")).toHaveValue(`${date.slice(5, 7)}/15/${date.slice(0, 4)}`)
     await expect(host).toHaveAttribute("aria-busy", "true")
+    release()
     await expect(page.locator(toastList)).toContainText(["Email paused"])
     await expect(page.locator("#pause-status")).toContainText("Email is paused until")
 
@@ -617,9 +635,11 @@ test.describe("accent color picker", () => {
     const host = page.locator("#accent")
     await expect(host).toHaveAttribute("role", "group")
     await expect(host.locator("[data-ui-value='#18181b']")).toHaveAttribute("aria-selected", "true")
+    const release = await holdRequests(page, "**/preferences/accent")
     await host.locator("[data-ui-value='#0f766e']").click()
     await expect.poll(() => primary(page)).toBe("#0f766e")
     await expect(host).toHaveAttribute("aria-busy", "true")
+    release()
     await expect(page.locator(toastList)).toContainText(["Accent color set to #0f766e"])
     await expect(host.locator("[data-ui-part=input]")).toHaveValue("#0f766e")
     await expect(host.locator("[data-ui-value='#0f766e']")).toHaveAttribute("aria-selected", "true")
