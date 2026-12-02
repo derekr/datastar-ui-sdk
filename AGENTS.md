@@ -2,7 +2,7 @@
 
 ## Stack
 
-- Node + [Hono](https://hono.dev), run with `tsx`. `npm run dev` watches `src/**` (including CSS modules); `npm start` runs once.
+- Node + [Hono](https://hono.dev), run with `tsx`. `npm run dev` watches `src/**` (including CSS modules); `npm start` runs once. The routes are in `src/app.ts`; `src/server.ts` serves them locally and `src/netlify.ts` on Netlify.
 - TypeScript 7.1 (pinned nightly; 7.1 isn't released yet). `npm run typecheck` runs `tsc --noEmit --runExternalCode`, which `typed-css-modules-mapper` needs.
 - [Datastar](https://data-star.dev) v1.0.5 with [Rocket](https://data-star.dev/reference/rocket) (beta.3), loaded as `public/vendor/datastar-rocket.js`. The server streams SSE with `@starfederation/datastar-sdk/web`.
 - [ui-sdk](https://ui-sdk.dev) core primitives, rendered on the server and given behavior by Rocket elements. The page loads no ui-sdk web components.
@@ -40,6 +40,21 @@ Split the work three ways:
 - **Use `__root` on signal attributes inside a Rocket host** (`data-signals__root`, `data-indicator:name__root`) when they should stay page-level. Otherwise Rocket scopes them to the component.
 - **Unstable dependency.** The adapter and `src/ui/ssr.ts` use `@ui-sdk/core/renderer`, which ui-sdk documents as internal and liable to change in any release. Keep `@ui-sdk/core` pinned exactly, and re-test both after any bump.
 
+## State and sessions
+
+- Each visitor gets their own copy of the demo account, keyed by an `sid` cookie. `session()` in `src/session.ts` loads it before a request and saves it, if it changed, once the response ends. An SSE response saves when its stream closes.
+- Code reads and writes `state` from `src/state.ts` as a plain object. It's a proxy onto the current request's copy (held in `AsyncLocalStorage`), so it only works while handling a request.
+- Locally and in tests, sessions are kept in memory, and `POST /__test/reset` forgets them all. On Netlify they're kept in Netlify Blobs (store `sessions`, keys `state/<sid>` and `photo/<sid>`), with strong consistency.
+- Uploaded photos are kept apart from the state, so the bytes only load for `GET /photo/:version`. Use `savePhoto`, `loadPhoto` and `removePhoto` from `src/session.ts`.
+- A saved state is merged over `initialState()` when loaded, so a new field gets its default for old sessions. Renaming or reshaping a field needs a migration in `parse`.
+
+## Deploying to Netlify
+
+- The app runs as a [Netlify Server](https://docs.netlify.com/build/server/) (Early Access): a long-running Node process that sleeps when idle. The team needs Early Access turned on; without it Netlify ignores `netlify/server/` and deploys only the static files.
+- `npm run build` (`scripts/build.ts`) copies `public/` to `dist/static/` for the CDN and bundles `src/netlify.ts` with esbuild to `dist/server/app.mjs`, compiling CSS modules with lightningcss. `netlify/server/index.mjs` re-exports that bundle; Netlify bundles the server from there.
+- `netlify.toml` sets the build command, publishes `dist/static`, and pins Node 24, which Netlify Server needs. Static files win over the server, so `/public/*` never reaches it.
+- Netlify Server can run more than one instance and restores processes from snapshots, so keep nothing per visitor in module memory: put it in the session.
+
 ## Cloud sessions
 
 - Start a session on the `datastar-ui-sdk` environment **without selecting the repository**. Selecting it makes the session fail while setting it up (see `UPSTREAM_BUGS.md`, probably because the repo uses SHA-256 git objects).
@@ -49,7 +64,7 @@ Split the work three ways:
 
 - `npm test` runs the Playwright suite in `tests/`: `js.spec.ts` with JavaScript on, `no-js.spec.ts` with it off. It starts its own server on port 3100 (`TEST_PORT` to change it) and runs one test at a time, since the app keeps its state in memory.
 - The app starts with twelve activity entries, five to a page, so page 1 begins with "Signed in on Firefox, macOS" and "Account created" is last on page 3.
-- Each test starts from fresh state: the fixture in `tests/fixtures.ts` calls `POST /__test/reset`, which exists only when the server runs with `APP_TEST=1`. The fixture also fails a test on any page error or console error; a test that expects one removes it from `errors`.
+- Each test starts from fresh state: it gets a new browser context, so a new session, and the fixture in `tests/fixtures.ts` calls `POST /__test/reset`, which exists only when the server runs with `APP_TEST=1`. The fixture also fails a test on any page error or console error; a test that expects one removes it from `errors`.
 - Every new component gets tests in both files: its behavior with JavaScript, and its fallback without. Assert on the attributes ui-sdk writes (`aria-*`, `data-*`) and on what the server saved (reload the page), not on timing.
 - `@playwright/test` is pinned to the Playwright version preinstalled in cloud sessions, so its Chromium needs no download there. Elsewhere, run `npx playwright install chromium` once.
 
